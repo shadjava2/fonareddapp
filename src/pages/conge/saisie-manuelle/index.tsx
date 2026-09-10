@@ -14,6 +14,23 @@ type AgentOption = { value: string; label: string };
 type TypeOption = { id: string; designation: string };
 type CalendrierEntry = { id?: number | string; d: string; label?: string | null };
 
+/** Types dont le libellé suggère un congé exceptionnel (sans débit). */
+function typeSuggestsSansPoints(designation: string): boolean {
+  const n = designation
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return (
+    n.includes('maladie') ||
+    n.includes('maternit') ||
+    n.includes('paternit') ||
+    n.includes('exception') ||
+    n.includes('sans point') ||
+    n.includes('accident') ||
+    n.includes('deuil')
+  );
+}
+
 const SaisieManuelleCongePage: React.FC = () => {
   const { showSuccess, showError } = useToast();
   const [agents, setAgents] = useState<AgentOption[]>([]);
@@ -29,6 +46,7 @@ const SaisieManuelleCongePage: React.FC = () => {
   const [au, setAu] = useState('');
   const [nbrjour, setNbrjour] = useState('');
   const [commentaire, setCommentaire] = useState('');
+  const [sansPoints, setSansPoints] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [solde, setSolde] = useState<number | null>(null);
@@ -131,6 +149,18 @@ const SaisieManuelleCongePage: React.FC = () => {
       setNbrjour('');
       return;
     }
+
+    // Congé sans points : durée = période complète, jamais plafonnée
+    if (sansPoints) {
+      setNbrjour(String(calculatedDays));
+      setErrors((p) => {
+        const n = { ...p };
+        delete n.jours;
+        return n;
+      });
+      return;
+    }
+
     const restant = soldeRestant ?? Infinity;
     if (Number.isFinite(restant) && calculatedDays > restant) {
       setNbrjour(String(restant));
@@ -146,7 +176,7 @@ const SaisieManuelleCongePage: React.FC = () => {
         return n;
       });
     }
-  }, [calculatedDays, soldeRestant]);
+  }, [calculatedDays, soldeRestant, sansPoints]);
 
   const typeOptions = useMemo(
     () =>
@@ -163,8 +193,9 @@ const SaisieManuelleCongePage: React.FC = () => {
     Boolean(du) &&
     Boolean(au) &&
     Number(nbrjour) > 0 &&
-    (soldeRestant == null || Number(nbrjour) <= soldeRestant + 1e-9) &&
-    (soldeRestant == null || soldeRestant > 0);
+    (sansPoints ||
+      ((soldeRestant == null || Number(nbrjour) <= soldeRestant + 1e-9) &&
+        (soldeRestant == null || soldeRestant > 0)));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,10 +207,12 @@ const SaisieManuelleCongePage: React.FC = () => {
     else if (du > au)
       next.periode = 'La date de début ne peut pas être après la fin.';
     if (!Number.isFinite(j) || j <= 0) next.jours = 'Nombre de jours invalide.';
-    if (soldeRestant != null && soldeRestant <= 0) {
-      next.jours = 'Solde insuffisant : aucun jour disponible.';
-    } else if (soldeRestant != null && j > soldeRestant + 1e-9) {
-      next.jours = `Impossible : ${j} j. demandés > solde restant (${soldeRestant}).`;
+    if (!sansPoints) {
+      if (soldeRestant != null && soldeRestant <= 0) {
+        next.jours = 'Solde insuffisant : aucun jour disponible.';
+      } else if (soldeRestant != null && j > soldeRestant + 1e-9) {
+        next.jours = `Impossible : ${j} j. demandés > solde restant (${soldeRestant}).`;
+      }
     }
     setErrors(next);
     if (Object.keys(next).length > 0) {
@@ -199,6 +232,7 @@ const SaisieManuelleCongePage: React.FC = () => {
         au,
         nbrjour: j,
         commentaire: commentaire.trim() || undefined,
+        sansPoints,
       });
       if (res.success) {
         showSuccess(res.message || 'Congé enregistré.');
@@ -232,10 +266,10 @@ const SaisieManuelleCongePage: React.FC = () => {
                 Saisie manuelle de congé
               </h1>
               <p className="mt-1 text-sm text-gray-600">
-                Congé déjà pris : validé immédiatement, débit du solde, sans
-                passer par Traitement Demandes. Jours ouvrés calculés
-                automatiquement (lun–ven, hors fériés Fonaredd), plafonnés au
-                solde restant.
+                Congé déjà pris : validé immédiatement, sans passer par
+                Traitement Demandes. Avec débit du solde (congés annuels) ou{' '}
+                <strong>sans points</strong> (maladie, exceptionnel…) : la
+                période est enregistrée en entier sans toucher au solde.
               </p>
             </div>
           </div>
@@ -273,9 +307,7 @@ const SaisieManuelleCongePage: React.FC = () => {
                       Solde
                     </p>
                     <p className="text-lg font-semibold tabular-nums text-indigo-950">
-                      {soldeLoading
-                        ? '…'
-                        : formatDecimalFR(solde ?? 0)}
+                      {soldeLoading ? '…' : formatDecimalFR(solde ?? 0)}
                     </p>
                   </div>
                   <div>
@@ -306,7 +338,12 @@ const SaisieManuelleCongePage: React.FC = () => {
                 options={typeOptions}
                 value={fkTypeConge || null}
                 onChange={(v) => {
-                  setFkTypeConge(v != null ? String(v) : '');
+                  const id = v != null ? String(v) : '';
+                  setFkTypeConge(id);
+                  const t = types.find((x) => x.id === id);
+                  if (t && typeSuggestsSansPoints(t.designation)) {
+                    setSansPoints(true);
+                  }
                   setErrors((p) => {
                     const n = { ...p };
                     delete n.type;
@@ -317,6 +354,36 @@ const SaisieManuelleCongePage: React.FC = () => {
                 required
                 placeholder="Choisir un type"
               />
+
+              <label
+                className={`flex items-start gap-3 rounded-lg border p-4 cursor-pointer ${
+                  sansPoints
+                    ? 'border-amber-400 bg-amber-50'
+                    : 'border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                  checked={sansPoints}
+                  onChange={(e) => setSansPoints(e.target.checked)}
+                />
+                <span className="text-sm">
+                  <span className="font-semibold text-gray-900">
+                    Congé sans points (exceptionnel)
+                  </span>
+                  <span className="block text-gray-600 mt-0.5">
+                    Maladie, maternité, etc. : la période est enregistrée en
+                    entier <strong>sans déduire</strong> le solde de congés.
+                    {sansPoints && calculatedDays != null ? (
+                      <span className="block mt-1 text-amber-900 font-medium">
+                        → {calculatedDays} j. ouvrés seront enregistrés, solde
+                        inchangé.
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+              </label>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input
@@ -369,7 +436,9 @@ const SaisieManuelleCongePage: React.FC = () => {
                   {calculatedDays != null
                     ? ` → ${calculatedDays} jour${calculatedDays > 1 ? 's' : ''} ouvré${calculatedDays > 1 ? 's' : ''}`
                     : ''}
-                  .
+                  {sansPoints
+                    ? ' (sans plafond solde).'
+                    : ' (plafonné au solde restant si besoin).'}
                 </p>
               </div>
 
@@ -393,7 +462,9 @@ const SaisieManuelleCongePage: React.FC = () => {
                 loading={submitting}
                 disabled={!canSubmit || submitting || soldeLoading}
               >
-                Enregistrer et valider le congé
+                {sansPoints
+                  ? 'Enregistrer sans débit du solde'
+                  : 'Enregistrer et valider le congé'}
               </Button>
             </form>
           )}

@@ -8,6 +8,8 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 /**
  * Saisie manuelle d'un congé déjà pris : demande APPROUVEE + retrait solde,
  * sans workflow de traitements.
+ * Option `sansPoints` : congé exceptionnel (maladie, etc.) — période enregistrée
+ * sans débit ni plafond sur le solde.
  */
 export default async function handler(
   req: NextApiRequest,
@@ -82,14 +84,18 @@ export default async function handler(
       fkTypeConge,
       du,
       au,
-      nbrjour,
       commentaire,
+      sansPoints,
     } = req.body || {};
 
     const uidRaw = String(utilisateurId || '').trim();
     const typeRaw = String(fkTypeConge || '').trim();
     const duStr = String(du || '').trim().slice(0, 10);
     const auStr = String(au || '').trim().slice(0, 10);
+    const isSansPoints =
+      sansPoints === true ||
+      sansPoints === 1 ||
+      String(sansPoints || '').toLowerCase() === 'true';
 
     if (!uidRaw) {
       return res.status(400).json({
@@ -176,7 +182,7 @@ export default async function handler(
         : null;
 
     const created = await prisma.$transaction(async (tx) => {
-      let solde = await tx.congesolde.findFirst({
+      const solde = await tx.congesolde.findFirst({
         where: { fkUtilisateur: uid },
         orderBy: { datecreate: 'desc' },
       });
@@ -188,33 +194,41 @@ export default async function handler(
       }
 
       const disponible = Number(solde.solde) || 0;
-      if (jours > disponible + 1e-9) {
-        throw Object.assign(new Error('SOLDE_INSUFFISANT'), {
-          code: 'SOLDE_INSUFFISANT',
-          restant: disponible,
+      let nouveauSolde = disponible;
+
+      if (!isSansPoints) {
+        if (jours > disponible + 1e-9) {
+          throw Object.assign(new Error('SOLDE_INSUFFISANT'), {
+            code: 'SOLDE_INSUFFISANT',
+            restant: disponible,
+          });
+        }
+
+        nouveauSolde = Math.round((disponible - jours) * 1000) / 1000;
+        const consomme =
+          Math.round(((Number(solde.soldeConsomme) || 0) + jours) * 1000) /
+          1000;
+
+        await tx.congesolde.update({
+          where: { id: solde.id },
+          data: {
+            solde: nouveauSolde,
+            soldeConsomme: consomme,
+            userupdateid: BigInt(authUser.id),
+          },
         });
       }
 
-      const nouveauSolde = Math.round((disponible - jours) * 1000) / 1000;
-      const consomme = Math.round(
-        ((Number(solde.soldeConsomme) || 0) + jours) * 1000
-      ) / 1000;
-
-      await tx.congesolde.update({
-        where: { id: solde.id },
-        data: {
-          solde: nouveauSolde,
-          soldeConsomme: consomme,
-          userupdateid: BigInt(authUser.id),
-        },
-      });
-
-      const remise = note
-        ? `Saisie manuelle (congés déjà pris). ${note}`
+      const remiseBase = isSansPoints
+        ? 'Saisie manuelle — congé exceptionnel SANS POINTS (pas de débit du solde).'
         : 'Saisie manuelle (congés déjà pris, hors workflow).';
+      const remise = note ? `${remiseBase} ${note}` : remiseBase;
 
-      // section = 'Saisie manuelle' → le trigger DB sp_conge_after_insert
-      // ne crée PAS de phases (congés déjà consommés / validés).
+      // section marqueur → trigger DB ne crée PAS de phases
+      const section = isSansPoints
+        ? 'Saisie manuelle (sans points)'
+        : 'Saisie manuelle';
+
       const demande = await tx.congedemande.create({
         data: {
           du: new Date(`${duStr}T00:00:00.000Z`),
@@ -224,7 +238,7 @@ export default async function handler(
           fkTypeConge: typeId,
           nbrjour: jours,
           soldeconge: nouveauSolde,
-          section: 'Saisie manuelle',
+          section,
           demandeur: displayName,
           remiseetreprise: remise,
           fkSoldes: String(solde.id),
@@ -233,19 +247,23 @@ export default async function handler(
         },
       });
 
-      // Filet de sécurité si un ancien trigger a quand même créé des phases
       await tx.congetraitements.deleteMany({
         where: { fkDemande: demande.id },
       });
 
-      return { demande, nouveauSolde };
+      return { demande, nouveauSolde, sansPoints: isSansPoints };
     });
+
+    const msg = created.sansPoints
+      ? `Congé exceptionnel enregistré pour ${displayName} (${jours} j. ouvrés) — sans débit du solde. Solde inchangé : ${created.nouveauSolde}.`
+      : `Congé enregistré pour ${displayName} (${jours} j.). Solde restant : ${created.nouveauSolde}.`;
 
     return res.status(201).json({
       success: true,
-      message: `Congé enregistré pour ${displayName} (${jours} j.). Solde restant : ${created.nouveauSolde}.`,
+      message: msg,
       demandeId: created.demande.id.toString(),
       soldeRestant: created.nouveauSolde,
+      sansPoints: created.sansPoints,
     });
   } catch (e: unknown) {
     const err = e as { code?: string; restant?: number; message?: string };
