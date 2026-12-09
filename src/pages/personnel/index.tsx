@@ -138,8 +138,8 @@ const PersonnelDashboard: React.FC = () => {
             }`
           : 'aucun'}
         .{' '}
-        <Link href="/personnel/appareil" className="text-canopy-700 hover:underline">
-          État du lecteur
+        <Link href="/personnel/hikvision-ingest" className="text-canopy-700 hover:underline">
+          Importer le dernier rapport iVMS
         </Link>
       </p>
     </PersonnelLayout>

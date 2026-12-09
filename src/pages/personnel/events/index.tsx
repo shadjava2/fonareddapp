@@ -5,7 +5,6 @@ import { useToast } from '@/hooks/useToast';
 import { formatDateFR, formatDateTimeFR } from '@/lib/formatDate';
 import { apiDelete, apiGet, apiPost, getAxiosErrorMessage } from '@/lib/fetcher';
 import {
-  ArrowPathIcon,
   ClockIcon,
   MagnifyingGlassIcon,
   PencilSquareIcon,
@@ -53,7 +52,6 @@ const EventsPage: React.FC = () => {
   const { showSuccess, showError } = useToast();
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
   const [searchQuery, setSearchQuery] = useState('');
@@ -192,52 +190,6 @@ const EventsPage: React.FC = () => {
     setEndDate('');
     setCurrentPage(1);
     fetchEvents(1, itemsPerPage, searchQuery);
-  };
-
-  const handleSync = async () => {
-    try {
-      setSyncing(true);
-      console.log('🔄 Synchronisation des événements depuis Hikvision...');
-
-      const params = new URLSearchParams();
-      if (startDate) {
-        params.set('startTime', new Date(startDate + 'T00:00:00.000Z').toISOString());
-      }
-      if (endDate) {
-        params.set('endTime', new Date(endDate + 'T23:59:59.999Z').toISOString());
-      }
-      const url = params.toString() ? `/api/hikvision/ingest?${params.toString()}` : '/api/hikvision/ingest';
-      const response = await fetch(url);
-      const data = await response.json();
-
-      if (data.ok) {
-        const ins = data.inserted ?? 0;
-        const skip = data.skipped ?? 0;
-        const recv = data.fetched ?? 0;
-        const retry = data.widenedRetry
-          ? ' Une seconde passe sur 30 jours a été tentée (fenêtre vide).'
-          : '';
-        showSuccess(
-          `${ins} nouveau(x) en base, ${skip} ignoré(s) (déjà présents), ${recv} événement(s) renvoyé(s) par le lecteur.${retry}`
-        );
-        await fetchEvents();
-      } else {
-        if (data.code === 'DEVICE_UNSUPPORTED') {
-          showError(
-            "Cet appareil ne supporte pas la synchronisation des événements. Les données affichées sont celles déjà en base."
-          );
-        } else {
-          showError(data.error || 'Erreur lors de la synchronisation');
-        }
-      }
-    } catch (error: any) {
-      console.error('❌ Erreur lors de la synchronisation:', error);
-      showError(
-        "Erreur lors de la synchronisation. Si vous utilisez un lecteur DS-K1T, cet appareil ne supporte pas l'API événements."
-      );
-    } finally {
-      setSyncing(false);
-    }
   };
 
   const loadManualExisting = useCallback(async () => {
@@ -477,8 +429,8 @@ const EventsPage: React.FC = () => {
 
   return (
     <PersonnelLayout
-      title="Événements d'Accès"
-      description="Historique des événements du lecteur d'empreinte"
+      title="Pointages"
+      description="Pointages importés depuis iVMS et saisies manuelles"
     >
       <div className="space-y-6">
         {/* En-tête */}
@@ -488,19 +440,14 @@ const EventsPage: React.FC = () => {
               <ClockIcon className="h-8 w-8 text-blue-600 mr-3" />
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">
-                  Événements d'Accès
+                  Pointages
                 </h1>
                 <p className="text-sm text-gray-600">
-                  Historique des événements du lecteur d'empreinte
+                  Pointages importés depuis iVMS et saisies manuelles
                 </p>
               </div>
             </div>
             <div className="flex flex-col items-end gap-1">
-              {startDate || endDate ? (
-                <p className="text-xs text-gray-500">
-                  La synchro utilisera la période : {startDate ? formatDateFR(startDate + 'T12:00:00') : '…'} → {endDate ? formatDateFR(endDate + 'T12:00:00') : '…'}
-                </p>
-              ) : null}
               <div className="flex space-x-2">
                 <button
                   type="button"
@@ -515,21 +462,6 @@ const EventsPage: React.FC = () => {
                 >
                   <PencilSquareIcon className="h-5 w-5 mr-2" />
                   Pointage manuel
-                </button>
-                <button
-                  onClick={handleSync}
-                  disabled={syncing}
-                  className="flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition duration-200 disabled:opacity-50"
-                  title={startDate || endDate ? 'Synchroniser uniquement la période choisie (Du / Au)' : 'Synchroniser les nouveaux événements depuis le lecteur'}
-                >
-                  <ArrowPathIcon
-                    className={`h-5 w-5 mr-2 ${syncing ? 'animate-spin' : ''}`}
-                  />
-                  {syncing
-                    ? 'Synchronisation...'
-                    : (startDate || endDate)
-                      ? 'Synchroniser la période choisie'
-                      : 'Synchroniser depuis Hikvision'}
                 </button>
                 <button
                   onClick={() => fetchEvents()}
@@ -680,7 +612,7 @@ const EventsPage: React.FC = () => {
               Aucun événement trouvé
             </h3>
             <p className="mt-1 text-sm text-gray-500">
-              Les événements du lecteur d'empreinte apparaîtront ici.
+              Importez un rapport iVMS pour voir les pointages ici.
             </p>
           </div>
         ) : (

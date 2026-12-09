@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client';
+import { dedupeAcsEvents } from '@/lib/hikvision/acs-event-dedupe';
 import { prisma } from '@/lib/prisma';
 
 export type AcsDuplicateCandidate = {
@@ -329,6 +331,27 @@ export async function mergeAcsDuplicates(params: {
       await tx.acs_users.delete({ where: { id: srcUser.id } });
       usersDeleted += 1;
     }
+
+    // 6) Mémoriser les ID fusionnés comme alias de l'ID conservé : un futur
+    // import iVMS contenant encore l'ancien ID est rattaché automatiquement
+    // au lieu de recréer le doublon.
+    const fresh = await tx.acs_users.findUnique({
+      where: { id: keepPrimary.id },
+      select: { raw: true },
+    });
+    const raw =
+      fresh?.raw && typeof fresh.raw === 'object' && !Array.isArray(fresh.raw)
+        ? (fresh.raw as Record<string, unknown>)
+        : {};
+    const prev = Array.isArray(raw.aliases) ? raw.aliases.map(String) : [];
+    const aliases = [...new Set([...prev, ...sources])].filter((x) => x !== keep);
+    await tx.acs_users.update({
+      where: { id: keepPrimary.id },
+      data: { raw: { ...raw, aliases } as Prisma.InputJsonValue },
+    });
+
+    // 7) Les pointages des deux ID se recouvrent souvent : en garder un seul
+    await dedupeAcsEvents([keep], tx);
   });
 
   return {

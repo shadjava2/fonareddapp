@@ -1,4 +1,5 @@
 import { coerceDirectionToken } from '@/lib/hikvision/acs-event-ingest-fields';
+import { dedupeAcsEvents } from '@/lib/hikvision/acs-event-dedupe';
 import { prisma } from '@/lib/prisma';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -9,6 +10,8 @@ export type IvmsCsvImportResult = {
   updated: number;
   usersUpserted: number;
   skipped: number;
+  /** Pointages en double supprimés après import */
+  duplicatesRemoved?: number;
   errors: string[];
   total: number;
 };
@@ -571,6 +574,34 @@ export async function importIvmsOriginalRecordsCsv(
     message: `${usersByNo.size} agent(s) unique(s) — synchronisation…`,
   });
 
+  // ── 1a) ID fusionnés (page « Doublons ») : réutiliser l'ID conservé ──
+  {
+    const withAliases = await prisma.acs_users.findMany({
+      select: { employee_no: true, raw: true },
+    });
+    const aliasTo = new Map<string, string>();
+    for (const u of withAliases) {
+      const raw = u.raw as Record<string, unknown> | null;
+      const list = raw && Array.isArray(raw.aliases) ? raw.aliases : [];
+      for (const a of list) aliasTo.set(String(a), u.employee_no);
+    }
+    if (aliasTo.size > 0) {
+      for (const [from, to] of aliasTo) {
+        const u = usersByNo.get(from);
+        if (!u) continue;
+        usersByNo.delete(from);
+        if (!usersByNo.has(to)) usersByNo.set(to, { ...u, employee_no: to });
+      }
+      for (const r of parsed) {
+        const to = aliasTo.get(r.employee_no);
+        if (!to) continue;
+        // event_index reste calculé sur l'ID d'origine : il retombe sur la
+        // ligne déjà fusionnée au lieu d'en créer une nouvelle.
+        r.employee_no = to;
+      }
+    }
+  }
+
   // ── 1b) Sans colonne ID : rattacher aux agents existants par nom ─────
   // Évite de créer des identifiants « n:<hash> » en double pour des
   // personnes déjà connues (ID numérique du lecteur).
@@ -739,6 +770,21 @@ export async function importIvmsOriginalRecordsCsv(
       usersUpserted: result.usersUpserted,
       message: `${eventsDone} / ${parsed.length} événements écrits`,
     });
+  }
+
+  // ── 4) Anti-doublons : un même pointage (agent + heure + sens) une seule fois
+  try {
+    const removed = await dedupeAcsEvents([...usersByNo.keys()]);
+    if (removed > 0) {
+      result.inserted = Math.max(0, result.inserted - removed);
+      result.duplicatesRemoved = removed;
+    }
+  } catch (e: unknown) {
+    if (result.errors.length < 50) {
+      result.errors.push(
+        `Nettoyage des doublons: ${e instanceof Error ? e.message : String(e)}`
+      );
+    }
   }
 
   await emit('done', {
