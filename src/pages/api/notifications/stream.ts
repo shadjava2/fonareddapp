@@ -1,5 +1,6 @@
 import { getAuthUser, withApiAuth } from '@/lib/api-auth';
 import { prisma } from '@/lib/prisma';
+import { sendPushToUser, urlForNotification } from '@/lib/web-push';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
 // Stockage des clients SSE connectés par userId
@@ -22,6 +23,18 @@ export async function broadcastToUser(
   userId: number,
   payload: SSEPayload
 ): Promise<void> {
+  // Notification système sur les téléphones abonnés (même application fermée)
+  if (payload.type === 'NEW' && payload.item) {
+    const sujet = payload.item.sujet as string | null | undefined;
+    const contenu = payload.item.contenu as string | null | undefined;
+    void sendPushToUser(userId, {
+      title: sujet?.trim() || 'Fonaredd',
+      body: (contenu || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180),
+      url: urlForNotification(sujet, contenu),
+      tag: payload.item.id ? `notif-${payload.item.id}` : undefined,
+    });
+  }
+
   const writers = clients.get(userId);
   if (!writers || writers.size === 0) return;
 

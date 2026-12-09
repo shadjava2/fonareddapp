@@ -382,3 +382,236 @@
     padding: 20px !important;
   }
 }
+
+/* ======================================================================
+   Expérience « application mobile » (téléphones, < 768 px)
+   ====================================================================== */
+
+html {
+  /* Pas de zoom au double toucher, pas de surlignage gris au toucher */
+  touch-action: manipulation;
+}
+
+/* Jamais de défilement horizontal de la page */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+/* Barre d'onglets et en-tête : pas de sélection de texte ni de menu « appui long » */
+.app-chrome {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@keyframes sheetUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .page-enter {
+    animation: pageIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@media (max-width: 767px) {
+  /* --- Contenu : rien ne dépasse la largeur de l'écran --- */
+  #contenu img,
+  #contenu video,
+  #contenu canvas,
+  #contenu svg {
+    max-width: 100%;
+  }
+  #contenu pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  /* Les conteneurs « défilement horizontal » des tableaux deviennent neutres */
+  #contenu .overflow-x-auto:has(> table.m-cards),
+  #contenu .overflow-x-auto:has(> div > table.m-cards) {
+    overflow-x: visible !important;
+  }
+
+  /* En-têtes internes « titre + boutons » : les boutons passent à la ligne */
+  #contenu .flex.justify-between:not(.flex-nowrap),
+  #contenu .flex.items-center:has(> button + button) {
+    flex-wrap: wrap;
+    row-gap: 0.75rem;
+  }
+  #contenu .flex > .flex-1,
+  #contenu .flex > div {
+    min-width: 0;
+  }
+
+  /* --- Tableaux → liste de cartes --- */
+  table.m-cards {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  table.m-cards > thead,
+  table.m-cards > colgroup {
+    display: none !important;
+  }
+  table.m-cards > tbody,
+  table.m-cards > tfoot {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  table.m-cards > tbody > tr,
+  table.m-cards > tfoot > tr {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: #fff;
+    border: 1px solid #e7e5e4 !important;
+    border-radius: 16px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 2px rgba(15, 59, 46, 0.05);
+  }
+  table.m-cards > tbody > tr:active {
+    background: #f8faf9;
+  }
+  table.m-cards > tbody > tr > td,
+  table.m-cards > tfoot > tr > td,
+  table.m-cards > tbody > tr > th {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 5px 0 !important;
+    border: 0 !important;
+    white-space: normal !important;
+    text-align: right;
+    font-size: 14px;
+    background: transparent !important;
+    position: static !important;
+    overflow-wrap: anywhere;
+  }
+  table.m-cards td[data-m='field']::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    text-align: left;
+    color: #78716c;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  table.m-cards td[data-m='field'] > * {
+    min-width: 0;
+  }
+  table.m-cards td[data-m='title'] {
+    order: -2;
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 15.5px;
+    font-weight: 600;
+    color: #17221d;
+    padding-bottom: 8px !important;
+    margin-bottom: 4px;
+    border-bottom: 1px solid #f1f1f0 !important;
+  }
+  table.m-cards td[data-m='plain'] {
+    order: -3;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  table.m-cards td[data-m='plain']:empty {
+    display: none;
+  }
+  table.m-cards td[data-m='actions'] {
+    order: 99;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+    padding-top: 10px !important;
+    border-top: 1px solid #f1f1f0 !important;
+  }
+  table.m-cards td[data-m='actions'] > div {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  table.m-cards td[data-m='actions'] button,
+  table.m-cards td[data-m='actions'] a {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  table.m-cards td[data-m='full'] {
+    justify-content: center;
+    text-align: center;
+  }
+  /* Ligne « aucun résultat » : pas de cadre de carte superflu */
+  table.m-cards > tbody > tr:has(> td[data-m='full']:only-child) {
+    box-shadow: none;
+  }
+
+  /* --- Fenêtres des pages → feuilles qui montent du bas --- */
+  .fixed.inset-0.bg-gray-600,
+  .fixed.inset-0.bg-gray-600\/50,
+  .sheet-host {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-end !important;
+    align-items: stretch !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  .fixed.inset-0.bg-gray-600 > div:not(.absolute),
+  .fixed.inset-0.bg-gray-600\/50 > div:not(.absolute),
+  .sheet-host > div:not(.absolute) {
+    position: relative !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    border: 0 !important;
+    border-radius: 22px 22px 0 0 !important;
+    padding-top: 26px !important;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)) !important;
+    animation: sheetUp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    box-shadow: 0 -8px 30px rgba(10, 42, 32, 0.18) !important;
+  }
+  .fixed.inset-0.bg-gray-600 > div:not(.absolute)::before,
+  .fixed.inset-0.bg-gray-600\/50 > div:not(.absolute)::before,
+  .sheet-host > div:not(.absolute)::before {
+    content: '';
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 999px;
+    background: #d6d3d1;
+  }
+}

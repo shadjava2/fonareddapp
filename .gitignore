@@ -134,3 +134,6 @@ public/worker-*.js.map
 
 # Justificatifs de congé (privés, hors public/)
 storage/
+
+# Notifications push (clés VAPID et abonnements, propres à chaque serveur)
+/data/push/

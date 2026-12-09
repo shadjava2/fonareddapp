@@ -1,6 +1,7 @@
 import { sendCongeNotification } from '@/lib/email';
 import { formatPersonDisplayName } from '@/lib/user-display-name';
 import { prisma } from '@/lib/prisma';
+import { sendPushToUser } from '@/lib/web-push';
 
 export async function getSuperviseurPrincipalId(): Promise<bigint | null> {
   if (!prisma) return null;
@@ -88,6 +89,12 @@ export async function notifySuperviseurPrincipalCopy(params: {
           usercreateid: principalId,
           userupdateid: principalId,
         },
+      });
+      void sendPushToUser(Number(principalId), {
+        title: `Copie demande congé #${params.demandeId}`,
+        body: `${params.demandeur} — observation optionnelle`,
+        url: '/conge/traitement-demandes',
+        tag: `copie-${params.demandeId}`,
       });
     } catch (notifErr) {
       console.warn('notifySuperviseurPrincipalCopy notif:', notifErr);

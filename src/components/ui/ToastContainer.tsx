@@ -11,7 +11,7 @@ const ToastContainer: React.FC<ToastContainerProps> = ({
   onRemove,
 }) => {
   return (
-    <div className="fixed top-6 right-6 z-[9999] space-y-3 pointer-events-none">
+    <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[9999] space-y-3 pointer-events-none sm:inset-x-auto sm:right-6 sm:top-6">
       <div className="pointer-events-auto">
         {toasts.map((toast, index) => (
           <div

@@ -22,7 +22,7 @@ function createWindow(): void {
       sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
-    icon: path.join(__dirname, '../public/icons/icon-512.png'),
+    icon: path.join(__dirname, '../public/icons/app-512.png'),
     titleBarStyle: 'default',
     show: false, // Ne pas montrer jusqu'à ce que tout soit chargé
   });
