@@ -21,6 +21,7 @@ interface PersonnelKpis {
   lastEventSource: string | null;
   days: { label: string; present: number; late: number }[];
   absentFrom?: string;
+  onLeaveToday?: number;
   lateList: { name: string; time: string; beyond?: boolean }[];
 }
 
@@ -86,7 +87,11 @@ const PersonnelDashboard: React.FC = () => {
         <KpiTile
           label="Sans pointage aujourd’hui"
           value={data?.absentToday ?? '—'}
-          hint="Absents, en congé ou en mission"
+          hint={
+            data?.onLeaveToday
+              ? `Hors ${data.onLeaveToday} agent(s) en congé`
+              : 'Absents ou en mission'
+          }
           href="/personnel/presence-monitoring"
           loading={loading}
         />

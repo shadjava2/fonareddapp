@@ -11,6 +11,7 @@ import {
   DEFAULT_PRESENCE_RULES,
   getPresenceRules,
 } from '@/lib/presence/attendance-performance';
+import { loadLeaveDaysByEmployee } from '@/lib/presence/leave-day-lookup';
 
 const db = prisma as NonNullable<typeof prisma>;
 import { ADMIN_ZONE_PERMISSIONS, PERMISSIONS as P } from '@/lib/rbac';
@@ -174,7 +175,10 @@ async function personnelKpis() {
     }),
   ]);
 
-  const agents = new Set(agentsRows.map((a) => a.employee_no)).size;
+  const agentNos = new Set(
+    agentsRows.map((a) => a.employee_no.trim().replace(/^'+/, ''))
+  );
+  const agents = agentNos.size;
 
   // Première arrivée par personne et par jour
   const firstByDay = new Map<string, Map<string, Date>>();
@@ -217,6 +221,18 @@ async function personnelKpis() {
 
   const todayMap = firstByDay.get(utcDayKey(today));
   const presentToday = todayMap?.size ?? 0;
+
+  // Agents en congé aujourd'hui (validé ou saisi) sans pointage
+  let onLeaveToday = 0;
+  try {
+    const k = utcDayKey(today);
+    const leaves = await loadLeaveDaysByEmployee(k, k);
+    leaves.forEach((byDay, emp) => {
+      if (byDay.has(k) && agentNos.has(emp) && !todayMap?.has(emp)) onLeaveToday++;
+    });
+  } catch (e) {
+    console.warn('dashboard personnel: congés du jour', e);
+  }
   let lateToday = 0;
   const lateList: { name: string; time: string; beyond?: boolean }[] = [];
   todayMap?.forEach((t, who) => {
@@ -239,7 +255,8 @@ async function personnelKpis() {
   return {
     agents,
     presentToday,
-    absentToday: Math.max(agents - presentToday, 0),
+    absentToday: Math.max(agents - presentToday - onLeaveToday, 0),
+    onLeaveToday,
     lateToday,
     presenceRate: agents > 0 ? Math.round((presentToday / agents) * 100) : null,
     lateFrom: rules.late_from,

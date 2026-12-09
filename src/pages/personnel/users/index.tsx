@@ -46,6 +46,44 @@ function displayDepartment(user: ACSUser): string | null {
 
 const ACSUsersPage: React.FC = () => {
   const { showSuccess, showError } = useToast();
+  type LinkPreview = {
+    matches: Array<{ employeeNo: string; acsName: string; userName: string }>;
+    ambiguous: Array<{ employeeNo: string; acsName: string; candidates: string[] }>;
+    unmatched: Array<{ employeeNo: string; acsName: string }>;
+  };
+  const [linkPreview, setLinkPreview] = useState<LinkPreview | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+
+  const previewAutoLink = async () => {
+    try {
+      setLinkBusy(true);
+      const res = await apiGet<LinkPreview & { success: boolean }>(
+        '/api/hikvision/auto-link-users'
+      );
+      setLinkPreview(res);
+    } catch {
+      showError('Aperçu impossible');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const applyAutoLink = async () => {
+    try {
+      setLinkBusy(true);
+      const res = await apiPost<{ success: boolean; message: string }>(
+        '/api/hikvision/auto-link-users',
+        {}
+      );
+      showSuccess(res.message);
+      setLinkPreview(null);
+      void fetchUsers();
+    } catch {
+      showError('Liaison impossible (droit « Gestion des présences » requis)');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
   const [users, setUsers] = useState<ACSUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [linkingId, setLinkingId] = useState<string | null>(null);
@@ -231,6 +269,14 @@ const ACSUsersPage: React.FC = () => {
             </div>
             <div className="flex items-center gap-2">
               <button
+                type="button"
+                disabled={linkBusy}
+                onClick={() => void previewAutoLink()}
+                className="px-4 py-2 border border-gray-300 text-gray-800 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+              >
+                Lier par le nom
+              </button>
+              <button
                 onClick={() => void fetchUsers()}
                 className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition duration-200"
               >
@@ -239,6 +285,79 @@ const ACSUsersPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {linkPreview ? (
+          <div className="bg-white rounded-lg shadow p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-medium text-gray-900">
+                  Liaison par le nom
+                </h3>
+                <p className="text-sm text-gray-600 mt-1">
+                  Un agent lié à son compte voit ses congés appliqués dans les
+                  rapports de présence (au lieu de « Absent »).
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLinkPreview(null)}
+                  className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                >
+                  Fermer
+                </button>
+                <button
+                  type="button"
+                  disabled={linkBusy || linkPreview.matches.length === 0}
+                  onClick={() => void applyAutoLink()}
+                  className="px-4 py-2 bg-canopy-900 text-white rounded-lg hover:bg-canopy-800 disabled:opacity-40"
+                >
+                  Lier {linkPreview.matches.length} agent(s)
+                </button>
+              </div>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3 text-sm">
+              <div>
+                <p className="font-medium text-gray-900 mb-2">
+                  Correspondances sûres ({linkPreview.matches.length})
+                </p>
+                <ul className="space-y-1 max-h-72 overflow-y-auto">
+                  {linkPreview.matches.map((m) => (
+                    <li key={m.employeeNo} className="text-gray-700">
+                      <span className="tabular text-gray-500">{m.employeeNo}</span>{' '}
+                      {m.acsName} → <strong>{m.userName}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="font-medium text-gray-900 mb-2">
+                  À lier à la main ({linkPreview.ambiguous.length})
+                </p>
+                <ul className="space-y-1 max-h-72 overflow-y-auto">
+                  {linkPreview.ambiguous.map((m) => (
+                    <li key={m.employeeNo} className="text-gray-700">
+                      <span className="tabular text-gray-500">{m.employeeNo}</span>{' '}
+                      {m.acsName} : {m.candidates.join(' / ')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="font-medium text-gray-900 mb-2">
+                  Sans compte trouvé ({linkPreview.unmatched.length})
+                </p>
+                <ul className="space-y-1 max-h-72 overflow-y-auto">
+                  {linkPreview.unmatched.map((m) => (
+                    <li key={m.employeeNo} className="text-gray-500">
+                      <span className="tabular">{m.employeeNo}</span> {m.acsName}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <div className="bg-white rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-4">
