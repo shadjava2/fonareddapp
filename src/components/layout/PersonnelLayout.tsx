@@ -92,19 +92,19 @@ const PersonnelLayout: React.FC<PersonnelLayoutProps> = ({
     <div className="min-h-screen bg-gray-50">
       <div className="flex">
         {/* Sidebar */}
-        <div className="hidden md:flex md:w-64 md:flex-col">
+        <div className="hidden md:flex md:w-64 md:shrink-0 md:flex-col">
           <div className="flex flex-col flex-grow pt-5 bg-white border-r border-gray-200">
             <PersonnelSidebar />
           </div>
         </div>
 
         {/* Contenu principal */}
-        <div className="flex flex-col flex-1">
+        <div className="flex flex-col flex-1 min-w-0">
           {/* Header */}
           <div className="bg-white shadow-sm border-b border-gray-200">
             <div className="px-6 py-4">
-              <div className="flex items-center justify-between">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
                   <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
                   {description && (
                     <p className="text-sm text-gray-600 mt-1">{description}</p>
@@ -113,7 +113,7 @@ const PersonnelLayout: React.FC<PersonnelLayoutProps> = ({
                 <div className="flex items-center space-x-4">
                   <div className="flex items-center">
                     <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
-                    <span className="text-sm text-gray-600">{readerLabel}</span>
+                    <span className="text-sm text-gray-600 whitespace-nowrap">{readerLabel}</span>
                   </div>
                 </div>
               </div>
@@ -121,7 +121,7 @@ const PersonnelLayout: React.FC<PersonnelLayoutProps> = ({
           </div>
 
           {/* Contenu */}
-          <main className="flex-1 p-6">{children}</main>
+          <main className="flex-1 min-w-0 p-6 break-words">{children}</main>
         </div>
       </div>
 
