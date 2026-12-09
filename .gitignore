@@ -125,10 +125,10 @@ prisma/migrations/
 public/uploads/acs/
 
 # PWA
-public/sw.js
+# public/sw.js est écrit à la main (PWA + push) : il doit être versionné
 public/workbox-*.js
 public/worker-*.js
-public/sw.js.map
+
 public/workbox-*.js.map
 public/worker-*.js.map
 
