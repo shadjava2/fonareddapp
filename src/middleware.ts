@@ -13,6 +13,11 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // Fichiers de l'application installable (PWA)
+  if (pathname === '/manifest.webmanifest' || pathname === '/sw.js' || pathname === '/offline.html') {
+    return NextResponse.next();
+  }
+
   // laisser passer les API
   if (pathname.startsWith('/api')) {
     return NextResponse.next();

@@ -56,6 +56,8 @@ export interface NavItem {
   exact?: boolean;
   /** Clé d'un compteur dynamique (ex. demandes à traiter) */
   badgeKey?: 'traitement';
+  /** Libellé court : présent = raccourci dans la barre d'onglets mobile */
+  tab?: string;
 }
 
 export interface NavGroup {
@@ -106,6 +108,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Tableau de bord',
             href: '/conge',
+            tab: 'Accueil',
             icon: HomeIcon,
             exact: true,
             anyOf: CONGE_ACCESS,
@@ -118,6 +121,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Demandes de congé',
             href: '/conge/demandes-conge',
+            tab: 'Demandes',
             icon: DocumentTextIcon,
             anyOf: [P.CONGE_REQUEST, P.MODULE_ADMIN],
             keywords: 'nouvelle demande congé',
@@ -125,6 +129,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Demandes à traiter',
             href: '/conge/traitement-demandes',
+            tab: 'À traiter',
             icon: ClipboardDocumentCheckIcon,
             anyOf: [P.CONGE_TRAITEMENT, P.MODULE_ADMIN],
             keywords: 'validation approuver refuser traitement',
@@ -133,6 +138,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Retours de congé',
             href: '/conge/retour-conge',
+            tab: 'Retours',
             icon: ArrowUturnLeftIcon,
             anyOf: [P.CONGE_RETURN, P.MODULE_ADMIN],
           },
@@ -216,6 +222,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Tableau de bord',
             href: '/personnel',
+            tab: 'Accueil',
             icon: HomeIcon,
             exact: true,
           },
@@ -233,6 +240,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Pointages',
             href: '/personnel/events',
+            tab: 'Pointages',
             icon: ClockIcon,
             exact: true,
             keywords: 'arrivées départs événements saisie manuelle',
@@ -240,6 +248,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Suivi des présences',
             href: '/personnel/presence-monitoring',
+            tab: 'Présences',
             icon: ExclamationTriangleIcon,
             keywords: 'retards absences monitoring',
           },
@@ -251,6 +260,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Rapports de présence',
             href: '/personnel/reports',
+            tab: 'Rapports',
             icon: ChartBarIcon,
             exact: true,
             keywords: 'export excel pdf',
@@ -295,6 +305,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Tableau de bord',
             href: '/admin',
+            tab: 'Accueil',
             icon: HomeIcon,
             exact: true,
           },
@@ -312,6 +323,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Utilisateurs',
             href: '/admin/users',
+            tab: 'Comptes',
             icon: UsersIcon,
             anyOf: [P.USER_MANAGE, P.MODULE_ADMIN],
             keywords: 'comptes mot de passe',
@@ -319,6 +331,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Rôles',
             href: '/admin/roles',
+            tab: 'Rôles',
             icon: ShieldCheckIcon,
             exact: true,
             anyOf: [P.ROLE_MANAGE, P.MODULE_ADMIN],
@@ -344,6 +357,7 @@ export const MODULE_DEFS: ModuleDef[] = [
           {
             label: 'Services',
             href: '/admin/services',
+            tab: 'Services',
             icon: BuildingOffice2Icon,
             anyOf: [P.SERVICE_MANAGE, P.MODULE_ADMIN],
           },
@@ -412,6 +426,20 @@ export function visibleGroups(mod: ModuleDef, hasAny: HasAny): NavGroup[] {
       items: g.items.filter((i) => !i.anyOf?.length || hasAny(i.anyOf)),
     }))
     .filter((g) => g.items.length > 0);
+}
+
+/**
+ * Raccourcis de la barre d'onglets mobile (4 au plus) : les pages marquées
+ * `tab` que l'utilisateur peut ouvrir, complétées par ses autres pages.
+ */
+export function mobileTabs(mod: ModuleDef, hasAny: HasAny, max = 4): NavItem[] {
+  const items = visibleGroups(mod, hasAny).flatMap((g) => g.items);
+  const picked = items.filter((i) => i.tab).slice(0, max);
+  for (const i of items) {
+    if (picked.length >= max) break;
+    if (!picked.includes(i)) picked.push(i);
+  }
+  return items.filter((i) => picked.includes(i));
 }
 
 /** Toutes les pages accessibles, pour la recherche rapide */

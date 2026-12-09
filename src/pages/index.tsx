@@ -1,6 +1,7 @@
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { apiPost, getAxiosErrorMessage } from '@/lib/fetcher';
+import RootsBackdrop from '@/components/auth/RootsBackdrop';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
 import React, { useEffect, useState } from 'react';
@@ -27,13 +28,16 @@ const IndexPage: React.FC = () => {
     general?: string;
   }>({});
   const router = useRouter();
-  const { user, setUser } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
-  // Déjà connecté : aller directement à l'accueil ; précharger l'accueil sinon
+  // Déjà connecté : aller directement à l'accueil.
+  // Ne PAS précharger /home tant qu'on n'est pas connecté : sans cookie, le
+  // middleware répond par une redirection vers « / » que Next garde en cache,
+  // et la navigation après connexion retombait sur la page de connexion
+  // (bouton bloqué sur « Veuillez patienter… »).
   useEffect(() => {
     if (user) void router.replace('/home');
-    else void router.prefetch('/home');
   }, [user, router]);
 
   const validateForm = () => {
@@ -80,16 +84,11 @@ const IndexPage: React.FC = () => {
         // Stocker le token dans un cookie
         document.cookie = `authToken=${response.token}; path=/; max-age=43200; samesite=strict`;
 
-        setUser({
-          ...response.user,
-          permissions: response.user.permissions ?? [],
-          services: Array.isArray(response.user.services)
-            ? response.user.services.map(Number)
-            : [],
-        });
-
-        // Remplace l'entrée d'historique : « Retour » ne ramène pas au formulaire
-        void router.replace('/home');
+        // Chargement complet de l'accueil (le cookie vient d'être posé : on
+        // évite tout résultat de middleware mis en cache côté client).
+        // replace : « Retour » ne ramène pas au formulaire.
+        window.location.replace('/home');
+        return;
       } else {
         const errorMessage = response.message || 'Identifiants incorrects';
         setErrors({ general: errorMessage });
@@ -287,12 +286,27 @@ const IndexPage: React.FC = () => {
       </aside>
 
       {/* Formulaire */}
-      <main className="flex flex-1 flex-col">
-        <div className="flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
-          <div className="w-full max-w-sm">
-            <div className="mb-8 lg:hidden">
-              <Image src="/logo.png" alt="Fonds National REDD" width={140} height={56} className="object-contain" priority />
-            </div>
+      <main className="relative flex flex-1 flex-col overflow-hidden bg-[radial-gradient(120%_80%_at_100%_0%,#F1F7F3_0%,#FFFFFF_55%),linear-gradient(#fff,#F3F5F4)]">
+        {/* Racines : prolongement du logo (téléphone) ou de la forêt (grand écran) */}
+        <RootsBackdrop variant="mobile" className="pointer-events-none absolute inset-x-0 top-0 h-full w-full lg:hidden" />
+        <RootsBackdrop variant="desktop" className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block" />
+
+        <div className="relative flex flex-1 flex-col items-center px-5 pb-8 sm:px-8 lg:justify-center lg:py-10">
+          {/* Téléphone : logo centré, comme l'écran d'accueil d'une application */}
+          <div
+            className="flex flex-col items-center text-center lg:hidden"
+            style={{ marginTop: 'max(calc(env(safe-area-inset-top) + 1.5rem), calc(37.5vw - 92px))' }}
+          >
+            <span className="flex h-[88px] w-[88px] items-center justify-center rounded-[26px] bg-white shadow-[0_10px_30px_rgba(15,59,46,0.16)] ring-1 ring-canopy-900/5">
+              <Image src="/icons/app-192.png" alt="Fonds National REDD" width={76} height={76} priority />
+            </span>
+            <p className="mt-5 rounded-full bg-white/70 px-3 text-[22px] font-bold tracking-tight text-canopy-900 backdrop-blur-[2px] [text-shadow:0_0_10px_#fff,0_0_3px_#fff]">Fonds National REDD+</p>
+            <p className="mt-1 max-w-[18rem] rounded-full bg-white/70 px-3 text-sm text-stone-600 backdrop-blur-[2px] [text-shadow:0_0_8px_#fff]">
+              Congés, présences et personnel, au même endroit.
+            </p>
+          </div>
+
+          <div className="mt-8 w-full max-w-sm rounded-[24px] bg-white/85 p-6 shadow-[0_12px_40px_rgba(15,59,46,0.10)] ring-1 ring-canopy-900/5 backdrop-blur-md sm:p-8 lg:mt-0 lg:max-w-[26rem] lg:p-10">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">
               Connexion
             </h1>
@@ -406,7 +420,7 @@ const IndexPage: React.FC = () => {
             </form>
           </div>
         </div>
-        <footer className="px-5 pb-6 text-center text-xs text-stone-500 sm:px-8">
+        <footer className="relative px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center text-xs text-stone-500 sm:px-8">
           Développé par KLIMS ets
         </footer>
       </main>

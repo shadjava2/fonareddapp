@@ -3,15 +3,29 @@ import GlobalActivity from '@/components/ui/GlobalActivity';
 import ToastContainer from '@/components/ui/ToastContainer';
 import { AuthProvider } from '@/hooks/useAuth';
 import { ToastProvider, useToast } from '@/hooks/useToast';
+import { registerServiceWorker } from '@/lib/push-client';
 import '@/styles/globals.css';
 import type { AppProps } from 'next/app';
+import Head from 'next/head';
+import { useEffect } from 'react';
 
 function AppContent({ Component, pageProps }: AppProps) {
   const { toasts, removeToast } = useToast();
 
+  // Application installable : service worker (notifications push, page hors connexion)
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production') void registerServiceWorker();
+  }, []);
+
   try {
     return (
       <ErrorBoundary>
+        <Head>
+          <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+          />
+        </Head>
         <GlobalActivity />
         <Component {...pageProps} />
         <ToastContainer toasts={toasts} onRemove={removeToast} />

@@ -2,6 +2,7 @@ import { openNotificationStream, SharedEventSource } from '@/lib/shared-event-so
 import { useAuth } from '@/hooks/useAuth';
 import { apiPut } from '@/lib/fetcher';
 import { BellIcon } from '@heroicons/react/24/outline';
+import BottomSheet from '@/components/ui/BottomSheet';
 import { useEffect, useRef, useState } from 'react';
 
 interface Notification {
@@ -12,12 +13,28 @@ interface Notification {
   datecreate: string;
 }
 
-const NotificationBell: React.FC = () => {
+const NotificationBell: React.FC<{ tone?: 'light' | 'dark' }> = ({ tone = 'light' }) => {
   const { user } = useAuth();
   const [notificationCount, setNotificationCount] = useState(0);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const eventSourceRef = useRef<SharedEventSource | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  // Pastille sur l'icône de l'application installée (Android / iOS)
+  useEffect(() => {
+    const nav = navigator as any;
+    if (!nav.setAppBadge) return;
+    (notificationCount > 0 ? nav.setAppBadge(notificationCount) : nav.clearAppBadge?.())?.catch?.(() => undefined);
+  }, [notificationCount]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -115,44 +132,8 @@ const NotificationBell: React.FC = () => {
     }
   };
 
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        className="relative p-2 text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500 rounded-full"
-        onClick={() => setIsOpen(!isOpen)}
-      >
-        <BellIcon className="h-6 w-6" />
-        {notificationCount > 0 && (
-          <span className="absolute top-0 right-0 h-5 w-5 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center">
-            {notificationCount > 9 ? '9+' : notificationCount}
-          </span>
-        )}
-      </button>
-
-      {isOpen && (
-        <>
-          {/* Overlay */}
-          <div
-            className="fixed inset-0 z-10"
-            onClick={() => setIsOpen(false)}
-          />
-
-          {/* Dropdown */}
-          <div className="absolute right-0 mt-2 w-80 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-20">
-            <div className="p-4 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">
-                Notifications
-                {notificationCount > 0 && (
-                  <span className="ml-2 text-sm text-gray-500">
-                    ({notificationCount} non lue
-                    {notificationCount > 1 ? 's' : ''})
-                  </span>
-                )}
-              </h3>
-            </div>
-
-            <div className="max-h-96 overflow-y-auto">
+  const list = (
+    <>
               {notifications.length === 0 ? (
                 <div className="p-4 text-center text-gray-500">
                   <BellIcon className="mx-auto h-12 w-12 text-gray-400 mb-2" />
@@ -190,10 +171,67 @@ const NotificationBell: React.FC = () => {
                   ))}
                 </div>
               )}
+    </>
+  );
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        className={
+          tone === 'dark'
+            ? 'relative flex h-11 w-11 items-center justify-center rounded-full text-white/85 active:bg-white/10'
+            : 'relative flex h-10 w-10 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-ink active:bg-stone-200'
+        }
+        aria-label="Notifications"
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        <BellIcon className="h-6 w-6" />
+        {notificationCount > 0 && (
+          <span className="absolute right-0.5 top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white ring-2 ring-white">
+            {notificationCount > 9 ? '9+' : notificationCount}
+          </span>
+        )}
+      </button>
+
+      {isOpen && !isMobile && (
+        <>
+          {/* Overlay */}
+          <div
+            className="fixed inset-0 z-10"
+            onClick={() => setIsOpen(false)}
+          />
+
+          {/* Dropdown */}
+          <div className="absolute right-0 mt-2 w-80 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-20">
+            <div className="p-4 border-b border-gray-200">
+              <h3 className="text-lg font-medium text-gray-900">
+                Notifications
+                {notificationCount > 0 && (
+                  <span className="ml-2 text-sm text-gray-500">
+                    ({notificationCount} non lue
+                    {notificationCount > 1 ? 's' : ''})
+                  </span>
+                )}
+              </h3>
             </div>
+            <div className="max-h-96 overflow-y-auto">{list}</div>
           </div>
         </>
       )}
+
+      {/* Téléphone : feuille qui monte du bas */}
+      <BottomSheet
+        open={isOpen && isMobile}
+        onClose={() => setIsOpen(false)}
+        title={
+          notificationCount > 0
+            ? `Notifications · ${notificationCount} non lue${notificationCount > 1 ? 's' : ''}`
+            : 'Notifications'
+        }
+      >
+        <div className="pt-2">{list}</div>
+      </BottomSheet>
     </div>
   );
 };
