@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { prisma } from '@/lib/prisma';
 import { formatPersonDisplayName } from '@/lib/user-display-name';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -54,7 +56,7 @@ function mapRetrait(r: {
   };
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -344,3 +346,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.CONGE_NON_JUSTIFIE, P.CONGE_MANAGE, P.MODULE_ADMIN] });

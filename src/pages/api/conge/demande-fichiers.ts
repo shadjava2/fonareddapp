@@ -1,4 +1,5 @@
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
+import { getDemandeAccess } from '@/lib/conge/access';
 import { ensureCongeSchemaAdditive } from '@/lib/conge/superviseur-principal';
 import {
   absolutePathFromChemin,
@@ -81,7 +82,7 @@ export default async function handler(
 
       if (wantDownload && downloadId) {
         const rows = await prisma.$queryRawUnsafe<any[]>(
-          `SELECT id, nom_original, chemin, mime FROM congedemande_fichier WHERE id = ? LIMIT 1`,
+          `SELECT id, fkDemande, nom_original, chemin, mime FROM congedemande_fichier WHERE id = ? LIMIT 1`,
           downloadId
         );
         const row = rows?.[0];
@@ -89,6 +90,11 @@ export default async function handler(
           return res
             .status(404)
             .json({ success: false, message: 'Fichier introuvable en base' });
+        }
+        // Justificatif (ex. certificat médical) : demandeur, validateurs de la demande ou RH uniquement
+        const acc = await getDemandeAccess(user as any, row.fkDemande);
+        if (!acc.canView) {
+          return res.status(403).json({ success: false, message: 'Accès refusé à ce justificatif' });
         }
         const abs = absolutePathFromChemin(String(row.chemin || ''));
         if (!existsSync(abs)) {
@@ -102,6 +108,8 @@ export default async function handler(
         const mime = row.mime || 'application/octet-stream';
         const filename = String(row.nom_original || `fichier-${downloadId}`);
         res.setHeader('Content-Type', mime);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader(
           'Content-Disposition',
           `inline; filename*=UTF-8''${encodeURIComponent(filename)}`
@@ -116,6 +124,10 @@ export default async function handler(
         return res
           .status(400)
           .json({ success: false, message: 'demandeId requis' });
+      }
+      const accList = await getDemandeAccess(user as any, demandeId);
+      if (!accList.canView) {
+        return res.status(403).json({ success: false, message: 'Accès refusé' });
       }
       const rows = await prisma.$queryRawUnsafe<any[]>(
         `SELECT id, fkDemande, nom_original, chemin, mime, taille, datecreate, usercreateid
@@ -160,6 +172,20 @@ export default async function handler(
         return res.status(400).json({
           success: false,
           message: 'demandeId et files[] requis',
+        });
+      }
+      const accUp = await getDemandeAccess(user as any, fkDemande);
+      if (!accUp.exists) {
+        return res.status(404).json({ success: false, message: 'Demande introuvable' });
+      }
+      if (
+        !accUp.isOwner &&
+        !accUp.isManager &&
+        !hasAnyPermission(user as any, [PERMISSIONS.CONGE_ATTACHMENT_UPLOAD])
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: 'Seul le demandeur ou un gestionnaire peut joindre un justificatif',
         });
       }
 
@@ -242,7 +268,7 @@ export default async function handler(
         return res.status(400).json({ success: false, message: 'id requis' });
       }
       const rows = await prisma.$queryRawUnsafe<any[]>(
-        `SELECT id, chemin FROM congedemande_fichier WHERE id = ? LIMIT 1`,
+        `SELECT id, fkDemande, chemin, usercreateid FROM congedemande_fichier WHERE id = ? LIMIT 1`,
         id
       );
       const row = rows?.[0];
@@ -250,6 +276,11 @@ export default async function handler(
         return res
           .status(404)
           .json({ success: false, message: 'Fichier introuvable' });
+      }
+      const accDel = await getDemandeAccess(user as any, row.fkDemande);
+      const isUploader = String(row.usercreateid ?? '') === String(user.id);
+      if (!isUploader && !accDel.isManager) {
+        return res.status(403).json({ success: false, message: 'Accès refusé' });
       }
       try {
         if (row.chemin) {

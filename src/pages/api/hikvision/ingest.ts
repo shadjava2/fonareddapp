@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import {
   computePercent,
   countMonthsBetween,
@@ -653,7 +655,7 @@ function wantsNdjsonStream(req: NextApiRequest): boolean {
   );
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<Data>
 ) {
@@ -927,3 +929,5 @@ export default async function handler(
     return res.status(500).json({ ok: false, error: msg || 'Erreur ingestion' });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.MODULE_PERSONNEL, P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

@@ -50,6 +50,17 @@ export default async function handler(
 
     // Valider que userId est un nombre valide
     const userIdNum = Number(userId);
+    // On ne peut marquer comme lues que SES propres notifications
+    {
+      const t = getTokenFromRequest(req);
+      const me = t ? await getUserFromToken(t) : null;
+      if (!me) {
+        return res.status(401).json({ success: false, message: 'Non authentifié' });
+      }
+      if (String(me.id) !== String(userIdNum)) {
+        return res.status(403).json({ success: false, message: 'Accès refusé' });
+      }
+    }
     if (isNaN(userIdNum) || userIdNum <= 0) {
       return res.status(400).json({
         success: false,

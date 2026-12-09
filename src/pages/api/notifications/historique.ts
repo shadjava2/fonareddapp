@@ -1,3 +1,4 @@
+import { getAuthUser, withApiAuth } from '@/lib/api-auth';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -15,7 +16,7 @@ interface HistoriqueResponse {
   message?: string;
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<HistoriqueResponse>
 ) {
@@ -42,8 +43,8 @@ export default async function handler(
   }
 
   try {
-    const userIdParam = req.query.userId;
-    const userId = userIdParam ? Number(userIdParam) : null;
+    const authUser = getAuthUser(req);
+    const userId = authUser ? Number(authUser.id) : null;
 
     if (!userId) {
       return res.status(400).json({
@@ -131,3 +132,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, {});

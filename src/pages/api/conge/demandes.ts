@@ -1,5 +1,7 @@
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { notifySuperviseurPrincipalCopy } from '@/lib/conge/superviseur-principal';
+import { notifyNewDemande } from '@/lib/conge/workflow-notify';
+import { getDemandeAccess } from '@/lib/conge/access';
 import { prisma } from '@/lib/prisma';
 import { hasAnyPermission, PERMISSIONS } from '@/lib/rbac';
 import { formatPersonDisplayName } from '@/lib/user-display-name';
@@ -590,12 +592,33 @@ export default async function handler(
         console.warn('Copie superviseur principal:', copyErr);
       }
 
+      // E-mail au premier validateur du circuit (non bloquant)
+      notifyNewDemande(created.id).catch((e) =>
+        console.warn('notifyNewDemande:', e)
+      );
+
       return res.status(201).json({
         success: true,
         message: 'Demande de congé créée',
         demande: formatted,
         data: formatted,
       });
+    }
+
+    // Modifier / supprimer une demande : son demandeur ou un gestionnaire, jamais un tiers
+    if ((req.method === 'PUT' || req.method === 'DELETE') && req.query.id) {
+      const tok = getTokenFromRequest(req);
+      const me = tok ? await getUserFromToken(tok) : null;
+      if (!me) {
+        return res.status(401).json({ success: false, message: 'Non authentifié' });
+      }
+      const acc = await getDemandeAccess(me as any, String(req.query.id));
+      if (acc.exists && !acc.isOwner && !acc.isManager) {
+        return res.status(403).json({
+          success: false,
+          message: 'Vous ne pouvez modifier que vos propres demandes',
+        });
+      }
     }
 
     if (req.method === 'PUT') {

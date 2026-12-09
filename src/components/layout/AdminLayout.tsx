@@ -1,4 +1,5 @@
 import { useAuth, usePermissions } from '@/hooks/useAuth';
+import { currentNavItem } from '@/lib/navigation';
 import { ADMIN_ZONE_PERMISSIONS } from '@/lib/rbac';
 import { useRouter } from 'next/router';
 import React, { useEffect } from 'react';
@@ -21,7 +22,11 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
   const { user, loading } = useAuth();
   const { hasAnyPermission } = usePermissions();
   const router = useRouter();
-  const allowed = hasAnyPermission(ADMIN_ZONE_PERMISSIONS);
+  // Zone admin + droit propre à la page (plan de navigation)
+  const page = currentNavItem(router.pathname);
+  const allowed =
+    hasAnyPermission(ADMIN_ZONE_PERMISSIONS) &&
+    (!page?.anyOf?.length || hasAnyPermission(page.anyOf));
 
   useEffect(() => {
     if (loading) return;

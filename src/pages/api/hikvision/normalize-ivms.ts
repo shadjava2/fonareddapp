@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { normalizeIvmsAttendance } from '@/lib/hikvision/ivms-normalize';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
@@ -12,7 +14,7 @@ export const config = {
  * Transfère ivms_attendance (push iVMS) → acs_events / acs_users.
  * ?stream=1 → NDJSON progression.
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -66,3 +68,5 @@ export default async function handler(
     res.end();
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

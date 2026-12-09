@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { applySoldeRecalibration } from '@/lib/conge/apply-solde-recalibration';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -25,7 +27,7 @@ interface SchedulerResponse {
  * - Décembre : maintient 12 × nbjourMois − consommé
  * - Janvier : solde + consommé → 0 ; plafond NJ réinitialisé
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<SchedulerResponse>
 ) {
@@ -122,3 +124,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_ADMIN, P.CONGE_CONFIG_EDIT], allowCron: true });

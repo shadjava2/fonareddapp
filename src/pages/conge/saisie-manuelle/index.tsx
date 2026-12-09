@@ -5,7 +5,7 @@ import Input from '@/components/ui/Input';
 import ModernSelect from '@/components/ui/ModernSelect';
 import { useToast } from '@/hooks/useToast';
 import { countFonareddWorkingDays } from '@/lib/calendrier';
-import { apiGet, apiPost, getAxiosErrorMessage } from '@/lib/fetcher';
+import { apiDelete, apiGet, apiPost, apiPut, getAxiosErrorMessage } from '@/lib/fetcher';
 import { formatDecimalFR } from '@/lib/formatDate';
 import { DocumentPlusIcon } from '@heroicons/react/24/outline';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -31,6 +31,19 @@ function typeSuggestsSansPoints(designation: string): boolean {
   );
 }
 
+type Saisie = {
+  id: string;
+  utilisateurId: string;
+  demandeur: string | null;
+  fkTypeConge: string;
+  type: string;
+  du: string;
+  au: string;
+  nbrjour: number | null;
+  sansPoints: boolean;
+  commentaire: string;
+};
+
 const SaisieManuelleCongePage: React.FC = () => {
   const { showSuccess, showError } = useToast();
   const [agents, setAgents] = useState<AgentOption[]>([]);
@@ -48,6 +61,70 @@ const SaisieManuelleCongePage: React.FC = () => {
   const [commentaire, setCommentaire] = useState('');
   const [sansPoints, setSansPoints] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Saisie en cours de modification (null = nouvelle saisie) */
+  const [editing, setEditing] = useState<Saisie | null>(null);
+  const [saisies, setSaisies] = useState<Saisie[]>([]);
+
+  const loadSaisies = useCallback(async () => {
+    try {
+      const r = await apiGet<{ success: boolean; saisies?: Saisie[] }>(
+        '/api/conge/saisie-manuelle?list=1'
+      );
+      if (r.success) setSaisies(r.saisies || []);
+    } catch {
+      /* liste facultative */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSaisies();
+  }, [loadSaisies]);
+
+  const resetForm = () => {
+    setEditing(null);
+    setCommentaire('');
+    setDu('');
+    setAu('');
+    setNbrjour('');
+    setSansPoints(false);
+    setErrors({});
+  };
+
+  const startEdit = (row: Saisie) => {
+    setEditing(row);
+    setUtilisateurId(row.utilisateurId);
+    setFkTypeConge(row.fkTypeConge);
+    setDu(row.du);
+    setAu(row.au);
+    setNbrjour(String(row.nbrjour ?? ''));
+    setSansPoints(row.sansPoints);
+    setCommentaire(row.commentaire || '');
+    setErrors({});
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const removeSaisie = async (row: Saisie) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `Supprimer la saisie de ${row.demandeur || 'cet agent'} (${row.du} → ${row.au}) ? Le solde sera rétabli.`
+      )
+    )
+      return;
+    try {
+      const r = await apiDelete<{ success: boolean; message?: string }>(
+        `/api/conge/saisie-manuelle?id=${row.id}`
+      );
+      if (r.success) {
+        showSuccess(r.message || 'Saisie supprimée.');
+        if (editing?.id === row.id) resetForm();
+        await loadSaisies();
+        if (utilisateurId) await loadSolde(utilisateurId);
+      } else showError('Erreur', r.message || 'Suppression impossible');
+    } catch (err: unknown) {
+      showError('Erreur', getAxiosErrorMessage(err) || 'Suppression impossible');
+    }
+  };
 
   const [solde, setSolde] = useState<number | null>(null);
   const [soldeConsomme, setSoldeConsomme] = useState<number | null>(null);
@@ -207,11 +284,15 @@ const SaisieManuelleCongePage: React.FC = () => {
     else if (du > au)
       next.periode = 'La date de début ne peut pas être après la fin.';
     if (!Number.isFinite(j) || j <= 0) next.jours = 'Nombre de jours invalide.';
+    // En modification, l'ancien débit sera rendu avant d'appliquer le nouveau
+    const credit =
+      editing && !editing.sansPoints ? Number(editing.nbrjour) || 0 : 0;
+    const dispo = soldeRestant != null ? soldeRestant + credit : null;
     if (!sansPoints) {
-      if (soldeRestant != null && soldeRestant <= 0) {
+      if (dispo != null && dispo <= 0) {
         next.jours = 'Solde insuffisant : aucun jour disponible.';
-      } else if (soldeRestant != null && j > soldeRestant + 1e-9) {
-        next.jours = `Impossible : ${j} j. demandés > solde restant (${soldeRestant}).`;
+      } else if (dispo != null && j > dispo + 1e-9) {
+        next.jours = `Impossible : ${j} j. demandés > solde disponible (${dispo}).`;
       }
     }
     setErrors(next);
@@ -222,10 +303,7 @@ const SaisieManuelleCongePage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const res = await apiPost<{
-        success: boolean;
-        message?: string;
-      }>('/api/conge/saisie-manuelle', {
+      const payload = {
         utilisateurId,
         fkTypeConge,
         du,
@@ -233,15 +311,20 @@ const SaisieManuelleCongePage: React.FC = () => {
         nbrjour: j,
         commentaire: commentaire.trim() || undefined,
         sansPoints,
-      });
+      };
+      const res = editing
+        ? await apiPut<{ success: boolean; message?: string }>(
+            `/api/conge/saisie-manuelle?id=${editing.id}`,
+            payload
+          )
+        : await apiPost<{ success: boolean; message?: string }>(
+            '/api/conge/saisie-manuelle',
+            payload
+          );
       if (res.success) {
         showSuccess(res.message || 'Congé enregistré.');
-        setCommentaire('');
-        setDu('');
-        setAu('');
-        setNbrjour('');
-        setErrors({});
-        await loadSolde(utilisateurId);
+        resetForm();
+        await Promise.all([loadSolde(utilisateurId), loadSaisies()]);
       } else {
         showError('Erreur', res.message || 'Enregistrement impossible');
       }
@@ -283,7 +366,23 @@ const SaisieManuelleCongePage: React.FC = () => {
               onSubmit={(e) => void handleSubmit(e)}
               className="space-y-5 max-w-xl"
             >
+              {editing && (
+                <div className="flex items-center justify-between rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <span>
+                    Modification de la saisie #{editing.id} ({editing.demandeur})
+                    : l’ancien débit est rendu au solde puis recalculé.
+                  </span>
+                  <button
+                    type="button"
+                    className="ml-3 font-medium underline"
+                    onClick={resetForm}
+                  >
+                    Annuler
+                  </button>
+                </div>
+              )}
               <AutocompleteSelect
+                disabled={!!editing}
                 label="Agent"
                 options={agents}
                 value={utilisateurId || null}
@@ -462,11 +561,71 @@ const SaisieManuelleCongePage: React.FC = () => {
                 loading={submitting}
                 disabled={!canSubmit || submitting || soldeLoading}
               >
-                {sansPoints
-                  ? 'Enregistrer sans débit du solde'
-                  : 'Enregistrer et valider le congé'}
+                {editing
+                  ? 'Enregistrer la modification'
+                  : sansPoints
+                    ? 'Enregistrer sans débit du solde'
+                    : 'Enregistrer et valider le congé'}
               </Button>
             </form>
+          )}
+        </div>
+
+        <div className="rounded-lg bg-white p-6 shadow">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Saisies récentes
+          </h2>
+          {saisies.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-500">Aucune saisie manuelle.</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-gray-500">
+                    <th className="py-2 pr-3">Agent</th>
+                    <th className="py-2 pr-3">Type</th>
+                    <th className="py-2 pr-3">Période</th>
+                    <th className="py-2 pr-3">Jours</th>
+                    <th className="py-2 pr-3">Solde</th>
+                    <th className="py-2 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {saisies.map((r) => (
+                    <tr
+                      key={r.id}
+                      className={`border-b last:border-0 ${editing?.id === r.id ? 'bg-amber-50' : ''}`}
+                    >
+                      <td className="py-2 pr-3">{r.demandeur}</td>
+                      <td className="py-2 pr-3">{r.type}</td>
+                      <td className="py-2 pr-3 whitespace-nowrap">
+                        {r.du} → {r.au}
+                      </td>
+                      <td className="py-2 pr-3">{r.nbrjour}</td>
+                      <td className="py-2 pr-3">
+                        {r.sansPoints ? 'Sans points' : 'Débité'}
+                      </td>
+                      <td className="py-2 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          className="rounded px-2 py-1 font-medium text-emerald-700 hover:bg-emerald-50"
+                          onClick={() => startEdit(r)}
+                        >
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          className="ml-1 rounded px-2 py-1 font-medium text-red-700 hover:bg-red-50"
+                          onClick={() => void removeSaisie(r)}
+                        >
+                          Supprimer
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>

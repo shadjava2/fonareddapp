@@ -191,13 +191,27 @@ export async function authenticateUser(
 /**
  * Récupère le profil utilisateur complet depuis le token JWT
  */
+/** Cache mémoire court des profils (évite 1 requête SQL lourde par appel API). */
+const PROFILE_CACHE_TTL_MS = 15_000;
+const profileCache = new Map<string, { user: UserProfile; exp: number }>();
+
+/** À appeler après une modification de rôle / permissions / verrouillage. */
+export function invalidateUserProfileCache(): void {
+  profileCache.clear();
+}
+
 export async function getUserFromToken(
   token: string
 ): Promise<UserProfile | null> {
-  console.log('🔍 Vérification du token:', token.substring(0, 20) + '...');
+  const now = Date.now();
+  const cached = profileCache.get(token);
+  if (cached && cached.exp > now) return cached.user;
+
   const payload = verifyToken(token);
-  console.log('🔑 Payload JWT:', payload ? 'VALIDE' : 'INVALIDE');
-  if (!payload) return null;
+  if (!payload) {
+    profileCache.delete(token);
+    return null;
+  }
 
   const user = await prisma.utilisateurs.findUnique({
     where: { id: BigInt(payload.uid) },
@@ -205,10 +219,14 @@ export async function getUserFromToken(
   });
 
   if (!user || user.locked) {
+    profileCache.delete(token);
     return null;
   }
 
-  return await profilePayload(user);
+  const profile = await profilePayload(user);
+  if (profileCache.size > 500) profileCache.clear();
+  profileCache.set(token, { user: profile, exp: now + PROFILE_CACHE_TTL_MS });
+  return profile;
 }
 
 /**

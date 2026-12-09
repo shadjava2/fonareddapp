@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { prisma } from '@/lib/prisma';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +10,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
  * Copie docs/hikvision/enrlFace + export_pic → public/uploads/acs/faces
  * et met à jour acs_users.face_path quand employee_no = Person ID numérique.
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -82,3 +84,5 @@ export default async function handler(
     return res.status(500).json({ ok: false, error: message });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

@@ -1,4 +1,5 @@
 import ErrorBoundary from '@/components/ErrorBoundary';
+import GlobalActivity from '@/components/ui/GlobalActivity';
 import ToastContainer from '@/components/ui/ToastContainer';
 import { AuthProvider } from '@/hooks/useAuth';
 import { ToastProvider, useToast } from '@/hooks/useToast';
@@ -11,6 +12,7 @@ function AppContent({ Component, pageProps }: AppProps) {
   try {
     return (
       <ErrorBoundary>
+        <GlobalActivity />
         <Component {...pageProps} />
         <ToastContainer toasts={toasts} onRemove={removeToast} />
       </ErrorBoundary>

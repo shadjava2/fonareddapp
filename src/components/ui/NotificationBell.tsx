@@ -1,3 +1,4 @@
+import { openNotificationStream, SharedEventSource } from '@/lib/shared-event-source';
 import { useAuth } from '@/hooks/useAuth';
 import { apiPut } from '@/lib/fetcher';
 import { BellIcon } from '@heroicons/react/24/outline';
@@ -16,7 +17,7 @@ const NotificationBell: React.FC = () => {
   const [notificationCount, setNotificationCount] = useState(0);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
-  const eventSourceRef = useRef<EventSource | null>(null);
+  const eventSourceRef = useRef<SharedEventSource | null>(null);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -24,9 +25,7 @@ const NotificationBell: React.FC = () => {
     const userId = Number(user.id);
 
     // Se connecter au stream SSE
-    const eventSource = new EventSource(
-      `/api/notifications/stream?userId=${userId}`
-    );
+    const eventSource = openNotificationStream();
 
     eventSource.onmessage = (event) => {
       try {
@@ -66,7 +65,7 @@ const NotificationBell: React.FC = () => {
       console.error('❌ Erreur SSE:', error);
       // Tentative de reconnexion automatique après 3 secondes
       setTimeout(() => {
-        if (eventSource.readyState === EventSource.CLOSED) {
+        if (eventSource.readyState === SharedEventSource.CLOSED) {
           console.log('🔄 Tentative de reconnexion SSE...');
         }
       }, 3000);

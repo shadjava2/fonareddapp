@@ -1,3 +1,4 @@
+import { openNotificationStream, SharedEventSource } from '@/lib/shared-event-source';
 import { useAlarm } from '@/contexts/AlarmContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -38,6 +39,7 @@ const TraitementAlarmManager: React.FC = () => {
   const soundedIdsRef = useRef<Set<string>>(new Set());
   const lastNotificationCountRef = useRef(0);
   const blinkActiveRef = useRef(false);
+  const lastPlayedAtRef = useRef(0);
 
   const isPageOpen = router.pathname === '/conge/traitement-demandes';
 
@@ -46,7 +48,7 @@ const TraitementAlarmManager: React.FC = () => {
     if (!audioRef.current) {
       const audio = new Audio('/mixkit-happy-bells-notification-937.wav');
       audio.loop = false;
-      audio.volume = 0.7;
+      audio.volume = 0.25; // discret
       audio.preload = 'auto';
       audioRef.current = audio;
     }
@@ -69,6 +71,13 @@ const TraitementAlarmManager: React.FC = () => {
   const playOneShotForNew = React.useCallback(
     async (notifications: Array<{ id?: string | number }>) => {
       if (!audioRef.current || isPageOpen) return;
+      // Son coupé par l'utilisateur, ou déjà joué il y a moins de 20 s : rester discret
+      let muted = false;
+      try {
+        muted = localStorage.getItem('fonaredd_sound_off') === '1';
+      } catch {
+        /* ignore */
+      }
       const newOnes: string[] = [];
       for (const n of notifications) {
         const id = n.id != null ? String(n.id) : null;
@@ -84,6 +93,9 @@ const TraitementAlarmManager: React.FC = () => {
       }
       saveSoundedIds(soundedIdsRef.current);
 
+      const now = Date.now();
+      if (muted || now - lastPlayedAtRef.current < 20_000) return;
+      lastPlayedAtRef.current = now;
       try {
         audioRef.current.currentTime = 0;
         await audioRef.current.play();
@@ -231,9 +243,7 @@ const TraitementAlarmManager: React.FC = () => {
     if (!user?.id || isPageOpen) return;
 
     const userId = Number(user.id);
-    const eventSource = new EventSource(
-      `/api/notifications/stream?userId=${userId}`
-    );
+    const eventSource = openNotificationStream();
 
     let toastTimer: NodeJS.Timeout | null = null;
 

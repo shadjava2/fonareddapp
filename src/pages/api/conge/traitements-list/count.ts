@@ -1,3 +1,4 @@
+import { hasAnyPermission, PERMISSIONS } from '@/lib/rbac';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -52,11 +53,13 @@ export default async function handler(
     }
 
     // Récupérer le userId depuis la query string ou utiliser l'utilisateur connecté
-    const userIdParam = req.query.userId;
-    const userId = userIdParam ? Number(userIdParam) : currentUser.id;
+    // Toujours l'utilisateur connecté (le paramètre userId n'est plus accepté)
+    const userId = currentUser.id;
 
     const roleId = String((currentUser as any).fkRole ?? '');
-    const canViewAllTraitements = TRAITEMENT_VIEW_ALL_ROLE_IDS.has(roleId);
+    const canViewAllTraitements =
+      TRAITEMENT_VIEW_ALL_ROLE_IDS.has(roleId) ||
+      hasAnyPermission(currentUser, [PERMISSIONS.CONGE_TRAITEMENT_VIEW_ALL]);
 
     // Compter les traitements non traités (globaux pour rôles coordonnateurs, sinon assignés à l'utilisateur)
     // Un traitement est "non traité" si :

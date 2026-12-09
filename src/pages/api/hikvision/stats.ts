@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { HikvisionDigestService } from '@/lib/hikvision-digest';
 import { prisma } from '@/lib/prisma';
 import { NextApiRequest, NextApiResponse } from 'next';
@@ -21,7 +23,7 @@ const FINGER_LIB_TYPES = ['infraredFD', 'fingerFD', 'fingerprintFD', 'FP'];
  * - Face, Fingerprint : depuis le lecteur (FDLib totalMatches) si disponible.
  * - Card : base ; si 0, on peut tenter un comptage appareil (CardInfo) pour affichage.
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -146,3 +148,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.MODULE_PERSONNEL, P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

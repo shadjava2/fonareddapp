@@ -3,6 +3,9 @@ import { prisma } from '@/lib/prisma';
 import { formatPersonDisplayName } from '@/lib/user-display-name';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { broadcastToUser } from '../notifications/stream';
+import { getDemandeAccess } from '@/lib/conge/access';
+import { notifyWorkflowStep } from '@/lib/conge/workflow-notify';
+import { hasAnyPermission, PERMISSIONS } from '@/lib/rbac';
 
 const TRAITEMENT_VIEW_ALL_ROLE_IDS = new Set(['11', '12', '17']);
 
@@ -272,6 +275,14 @@ export default async function handler(
 
       // Si demandeId est fourni, récupérer UNIQUEMENT les traitements de cette demande (pas de filtre userupdateid)
       if (demandeId && !isNaN(demandeId)) {
+        // Circuit d'une demande : visible du demandeur, de ses validateurs et des RH uniquement
+        const access = await getDemandeAccess(currentUser as any, demandeId);
+        if (!access.canView) {
+          return res.status(403).json({
+            success: false,
+            message: 'Accès refusé à cette demande',
+          });
+        }
         where.fkDemande = BigInt(demandeId);
         // Pour une demande spécifique, on veut TOUS les traitements, donc pas de pagination
         // et on trie par fkPhase pour avoir un ordre logique
@@ -422,7 +433,11 @@ export default async function handler(
         // Par défaut, filtrer sur l'utilisateur connecté.
         // Exception métier: Coordonnateurs (rôles 11, 12, 17) voient tous les traitements.
         const roleId = String((currentUser as any).fkRole ?? '');
-        const canViewAllTraitements = TRAITEMENT_VIEW_ALL_ROLE_IDS.has(roleId);
+        const canViewAllTraitements =
+          TRAITEMENT_VIEW_ALL_ROLE_IDS.has(roleId) ||
+          hasAnyPermission(currentUser as any, [
+            PERMISSIONS.CONGE_TRAITEMENT_VIEW_ALL,
+          ]);
         if (!canViewAllTraitements) {
           const userId = BigInt(currentUser.id);
           where.userupdateid = userId;
@@ -577,6 +592,18 @@ export default async function handler(
     }
 
     if (req.method === 'POST') {
+      if (
+        !hasAnyPermission(currentUser as any, [
+          PERMISSIONS.CONGE_TRAITEMENT_ACT,
+          PERMISSIONS.CONGE_MANAGE,
+          PERMISSIONS.MODULE_ADMIN,
+        ])
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: 'Accès refusé : droits insuffisants',
+        });
+      }
       const { fkDemande, fkPhase, observations, conformite, approbation } =
         req.body || {};
 
@@ -671,6 +698,7 @@ export default async function handler(
       const { fkDemande, fkPhase, observations, conformite, approbation } =
         req.body || {};
       const isRole5Personnel = String((currentUser as any).fkRole ?? '') === '5';
+      // Après chargement : la conformité relève de la phase ADMINISTRATION (2)
 
       // Vérifier que le traitement appartient à l'utilisateur connecté
       const existing = await model.findUnique({
@@ -734,7 +762,7 @@ export default async function handler(
             : '-';
       }
       if (typeof conformite !== 'undefined') {
-        if (isRole5Personnel) {
+        if (isRole5Personnel || Number(existing.fkPhase) === 2) {
           updateData.conformite = conformite;
         }
       }
@@ -814,6 +842,17 @@ export default async function handler(
             // Après phase 4 ou 5, c'est terminé - pas de phase suivante
             // Mais on pourrait notifier un admin ou le demandeur
           }
+
+          // E-mail (en plus de l'in-app) aux seuls validateurs de l'étape suivante,
+          // et information du demandeur à la décision finale ou en cas de refus
+          notifyWorkflowStep({
+            demandeId,
+            completedPhase: phaseId,
+            nextPhases: nextPhasesToNotify,
+            approbation: updateData.approbation ?? existing.approbation,
+            actorId: currentUser.id,
+            notifyInApp: createAndBroadcastNotification,
+          }).catch((e) => console.warn('notifyWorkflowStep:', e));
 
           // Notifier chaque utilisateur assigné à la phase suivante
           for (const nextPhaseId of nextPhasesToNotify) {

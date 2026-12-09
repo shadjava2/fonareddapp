@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
@@ -18,7 +20,7 @@ interface SchedulerResponse {
  *
  * À appeler quotidiennement via un cron job
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<SchedulerResponse>
 ) {
@@ -127,3 +129,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_ADMIN, P.CONGE_CONFIG_EDIT, P.CONGE_MANAGE], allowCron: true });

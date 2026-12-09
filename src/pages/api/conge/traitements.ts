@@ -1,3 +1,4 @@
+import { getDemandeAccess } from '@/lib/conge/access';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { sendCongeNotification } from '@/lib/email';
 import { prisma } from '@/lib/prisma';
@@ -107,6 +108,11 @@ export default async function handler(
           success: false,
           message: 'Demande de congé non trouvée',
         });
+      }
+
+      const acc = await getDemandeAccess(currentUser as any, String(fkDemande));
+      if (!acc.isOwner && !acc.isManager) {
+        return res.status(403).json({ success: false, message: 'Accès refusé' });
       }
 
       const userCreateId = BigInt(currentUser.id);

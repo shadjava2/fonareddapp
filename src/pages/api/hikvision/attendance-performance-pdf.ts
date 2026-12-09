@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { computePerformanceReports } from '@/lib/presence/attendance-performance';
 import { renderMonthlyPresencePdfBuffer } from '@/lib/reports/attendance-report-pdf-server';
 import { getFonareddLogoSrcForPdf } from '@/lib/reports/fonaredd-pdf-logo';
@@ -43,7 +45,7 @@ function safeFilenameSegment(s: string): string {
   return s.replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(0, 64) || 'rapport';
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -116,3 +118,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.MODULE_PERSONNEL, P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

@@ -1,13 +1,31 @@
 import nodemailer from 'nodemailer';
+import { createMailTransport, getMailFrom, isMailConfigured } from './mail';
 
-// Configuration du transporteur email
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: 'annotation.fonaredd@gmail.com',
-    pass: 'Fnrdd@2025&annttN.',
-  },
-});
+/**
+ * Transport SMTP : la configuration .env (EMAIL_SERVER_HOST/USER/PASSWORD)
+ * est prioritaire. L'ancien compte Gmail codé en dur ne sert plus que de
+ * secours : à supprimer dès que le .env de production est renseigné.
+ */
+let legacyTransporter: nodemailer.Transporter | null = null;
+function getTransport() {
+  if (isMailConfigured()) return createMailTransport();
+  if (!legacyTransporter) {
+    legacyTransporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.LEGACY_GMAIL_USER || 'annotation.fonaredd@gmail.com',
+        pass: process.env.LEGACY_GMAIL_PASS || 'Fnrdd@2025&annttN.',
+      },
+    });
+  }
+  return legacyTransporter;
+}
+
+function getFrom(): string {
+  return isMailConfigured()
+    ? getMailFrom()
+    : process.env.LEGACY_GMAIL_USER || 'annotation.fonaredd@gmail.com';
+}
 
 export interface EmailOptions {
   to: string | string[];
@@ -22,14 +40,14 @@ export interface EmailOptions {
 export async function sendEmail(options: EmailOptions): Promise<boolean> {
   try {
     const mailOptions = {
-      from: 'annotation.fonaredd@gmail.com',
+      from: getFrom(),
       to: Array.isArray(options.to) ? options.to.join(', ') : options.to,
       subject: options.subject,
       html: options.html,
       text: options.text || options.html.replace(/<[^>]*>/g, ''),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await getTransport().sendMail(mailOptions);
     console.log('✅ Email envoyé:', info.messageId);
     return true;
   } catch (error) {

@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import { prisma } from '@/lib/prisma';
@@ -15,7 +17,7 @@ interface EmailSendResponse {
  * Tente d'envoyer un email pour une notification
  * Gère les retries avec maximum 5 tentatives
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<EmailSendResponse>
 ) {
@@ -216,3 +218,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_ADMIN, P.CONGE_NOTIFICATIONS] });

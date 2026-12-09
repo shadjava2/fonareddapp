@@ -1,8 +1,10 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { HikvisionDigestService } from '@/lib/hikvision-digest';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getHikvisionConfig } from './config';
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -212,5 +214,4 @@ export default async function handler(
   });
 }
 
-
-
+export default withApiAuth(handler, { anyOf: [P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

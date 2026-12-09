@@ -1,3 +1,4 @@
+import { openNotificationStream, SharedEventSource } from '@/lib/shared-event-source';
 import { useAuth } from '@/hooks/useAuth';
 import { useEffect, useState } from 'react';
 
@@ -16,9 +17,7 @@ export function useNotificationCount(): number {
     }
 
     const userId = Number(user.id);
-    const eventSource = new EventSource(
-      `/api/notifications/stream?userId=${userId}`
-    );
+    const eventSource = openNotificationStream();
 
     eventSource.onmessage = (event) => {
       try {

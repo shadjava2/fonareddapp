@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import {
   getFonareddLogoSrcForPdf,
   loadNonJustifieReportForAgent,
@@ -12,7 +14,7 @@ function safeFilenameSegment(s: string): string {
   return s.replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(0, 64) || 'agent';
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -71,3 +73,5 @@ export default async function handler(
     return res.status(500).json({ success: false, message: msg });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.CONGE_NON_JUSTIFIE, P.CONGE_MANAGE, P.MODULE_ADMIN] });
