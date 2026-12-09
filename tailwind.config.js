@@ -8,7 +8,34 @@ module.exports = {
   darkMode: 'class',
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          '"Segoe UI Variable Text"',
+          '"Segoe UI"',
+          'system-ui',
+          '-apple-system',
+          'Roboto',
+          '"Helvetica Neue"',
+          'Arial',
+          'sans-serif',
+        ],
+      },
       colors: {
+        /* Identité Fonaredd : canopée (navigation), feuille (sélection), encre (texte) */
+        canopy: {
+          700: '#1E5C48',
+          800: '#164A3A',
+          900: '#0F3B2E',
+          950: '#0A2A20',
+        },
+        leaf: {
+          50: '#F1F7F3',
+          100: '#E2EFE7',
+          300: '#9CC8AE',
+          500: '#3F8F66',
+        },
+        ink: '#17221D',
+        mineral: '#F3F5F4',
         primary: {
           50: '#ecfdf5',
           100: '#d1fae5',
