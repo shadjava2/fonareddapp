@@ -69,7 +69,12 @@ function decodeCsvBuffer(buf: Buffer): string {
   let nuls = 0;
   for (const b of sample) if (b === 0) nuls += 1;
   if (nuls > sample.length / 4) return buf.toString('utf16le');
-  return buf.toString('utf8');
+  const utf8 = buf.toString('utf8');
+  // iVMS-4200 (FR, Windows) exporte souvent en ANSI/Windows-1252 sans BOM :
+  // un décodage UTF-8 produit alors des « � » (Aimée → Aim�e), ce qui casse
+  // les en-têtes accentués et les noms.
+  if (utf8.includes('\uFFFD')) return buf.toString('latin1');
+  return utf8;
 }
 
 function parseCsvLine(line: string, sep: string): string[] {
@@ -130,9 +135,22 @@ type ColKey =
   | 'cardNo';
 
 const HEADER_ALIASES: Record<ColKey, string[]> = {
-  personId: ['person id', 'personid', 'id', 'employee no', 'employee id', 'no'],
-  name: ['name', 'person name', 'nom'],
-  department: ['department', 'departement', 'dept'],
+  personId: [
+    'person id',
+    'personid',
+    'id',
+    'employee no',
+    'employee id',
+    'no',
+    // iVMS-4200 en français
+    'identifiant de la personne',
+    'identifiant',
+    'id de la personne',
+    'id personne',
+    'matricule',
+  ],
+  name: ['name', 'person name', 'nom', 'nom de la personne'],
+  department: ['department', 'departement', 'dept', 'service', 'organisation'],
   time: ['time', 'datetime', 'date time', 'authentication date and time', 'heure'],
   status: [
     'attendance status',
@@ -140,6 +158,7 @@ const HEADER_ALIASES: Record<ColKey, string[]> = {
     'check status',
     'statut',
     'pointage',
+    'etat de presence',
   ],
   checkpoint: [
     'attendance check point',
@@ -148,10 +167,11 @@ const HEADER_ALIASES: Record<ColKey, string[]> = {
     'device',
     'device name',
     'point de controle',
+    'point de verification de presence',
   ],
   custom: ['custom name', 'custom', 'nom personnalise', 'label'],
-  dataSource: ['data source', 'source'],
-  cardNo: ['card no', 'card number', 'card', 'badge'],
+  dataSource: ['data source', 'source', 'source de donnees'],
+  cardNo: ['card no', 'card number', 'card', 'badge', 'numero de carte', 'no de carte'],
 };
 
 function mapHeaders(headers: string[]): Partial<Record<ColKey, number>> {
@@ -192,6 +212,26 @@ function parseEventTime(raw: string): Date | null {
   }
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function normPersonName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Libellés iVMS FR : « Arrivée/Départ », « Entrée Service/Sortie Service ». */
+function frenchDirection(...values: string[]): 'in' | 'out' | null {
+  for (const v of values) {
+    const s = normPersonName(v || '');
+    if (!s) continue;
+    if (/^(arrivee|entree)\b/.test(s)) return 'in';
+    if (/^(depart|sortie)\b/.test(s)) return 'out';
+  }
+  return null;
 }
 
 function stableEventIndex(parts: string[]): bigint {
@@ -444,6 +484,7 @@ export async function importIvmsOriginalRecordsCsv(
       let direction =
         coerceDirectionToken(status) ??
         coerceDirectionToken(custom) ??
+        frenchDirection(custom, status) ??
         null;
       const statusNorm = status.toLowerCase();
       if (!direction) {
@@ -529,6 +570,50 @@ export async function importIvmsOriginalRecordsCsv(
     usersUpserted: 0,
     message: `${usersByNo.size} agent(s) unique(s) — synchronisation…`,
   });
+
+  // ── 1b) Sans colonne ID : rattacher aux agents existants par nom ─────
+  // Évite de créer des identifiants « n:<hash> » en double pour des
+  // personnes déjà connues (ID numérique du lecteur).
+  const nameKeyed = [...usersByNo.keys()].filter((k) => k.startsWith('n:'));
+  if (nameKeyed.length > 0) {
+    const known = await prisma.acs_users.findMany({
+      select: { employee_no: true, name: true, system_user_id: true },
+    });
+    const byName = new Map<string, string>();
+    for (const u of known) {
+      if (!u.name || u.employee_no.startsWith('n:')) continue;
+      const key = normPersonName(u.name);
+      if (!key) continue;
+      // Un nom ambigu (2 ID différents) n'est pas rattaché automatiquement.
+      if (byName.has(key) && byName.get(key) !== u.employee_no) byName.set(key, '');
+      else byName.set(key, u.employee_no);
+    }
+    const remap = new Map<string, string>();
+    for (const k of nameKeyed) {
+      const u = usersByNo.get(k)!;
+      const target = byName.get(normPersonName(u.name));
+      if (target) remap.set(k, target);
+    }
+    if (remap.size > 0) {
+      for (const [from, to] of remap) {
+        const u = usersByNo.get(from)!;
+        usersByNo.delete(from);
+        if (!usersByNo.has(to)) usersByNo.set(to, { ...u, employee_no: to });
+      }
+      for (const r of parsed) {
+        const to = remap.get(r.employee_no);
+        if (!to) continue;
+        r.employee_no = to;
+        r.event_index = stableEventIndex([
+          to,
+          r.event_time.toISOString(),
+          r.checkpoint || '',
+          r.custom_status || String((r.raw as Record<string, unknown>).status || ''),
+          r.direction || '',
+        ]);
+      }
+    }
+  }
 
   // ── 2) Agents uniques (pas 1 upsert / ligne) ──────────────────────────
   const userList = [...usersByNo.values()];
