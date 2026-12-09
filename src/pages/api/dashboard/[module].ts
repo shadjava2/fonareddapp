@@ -6,6 +6,11 @@
  */
 import { requireApiPermissions } from '@/lib/api-auth';
 import { prisma } from '@/lib/prisma';
+import {
+  classifyArrival,
+  DEFAULT_PRESENCE_RULES,
+  getPresenceRules,
+} from '@/lib/presence/attendance-performance';
 
 const db = prisma as NonNullable<typeof prisma>;
 import { ADMIN_ZONE_PERMISSIONS, PERMISSIONS as P } from '@/lib/rbac';
@@ -33,10 +38,6 @@ const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
     d.getDate()
   ).padStart(2, '0')}`;
-const toMinutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return (h || 0) * 60 + (m || 0);
-};
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 
 const PENDING = ['EN_ATTENTE', 'EN_COURS', 'A_VALIDER', 'A_APPROUVER'] as const;
@@ -141,14 +142,27 @@ async function congeKpis() {
   };
 }
 
+/**
+ * Pointages : event_time = heure du lecteur enregistrée « comme UTC ».
+ * On lit donc heures et jours en UTC, et « aujourd'hui » = date locale du
+ * serveur (PC à Kinshasa), exprimée dans cette même convention.
+ */
+const wallDay = (offsetDays = 0) => {
+  const n = new Date();
+  return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate() + offsetDays));
+};
+const utcDayKey = (d: Date) => d.toISOString().slice(0, 10);
+const utcMinutes = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes();
+const utcHm = (d: Date) =>
+  `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+
 async function personnelKpis() {
-  const now = new Date();
-  const today = startOfDay(now);
-  const from = addDays(today, -13);
+  const today = wallDay(0);
+  const from = wallDay(-13);
 
   const [agentsRows, rules, events, lastEvent] = await Promise.all([
     db.acs_users.findMany({ select: { employee_no: true } }),
-    db.presence_rules.findFirst().catch(() => null),
+    getPresenceRules().catch(() => DEFAULT_PRESENCE_RULES),
     db.acs_events.findMany({
       where: { event_time: { gte: from } },
       select: { event_time: true, employee_no: true, person_name: true },
@@ -161,47 +175,55 @@ async function personnelKpis() {
   ]);
 
   const agents = new Set(agentsRows.map((a) => a.employee_no)).size;
-  const lateFrom = toMinutes(rules?.late_from ?? '08:40');
 
   // Première arrivée par personne et par jour
   const firstByDay = new Map<string, Map<string, Date>>();
   for (const e of events) {
     const who = e.employee_no?.trim() || e.person_name?.trim();
     if (!who) continue;
-    const k = dayKey(e.event_time);
+    const k = utcDayKey(e.event_time);
     let m = firstByDay.get(k);
     if (!m) firstByDay.set(k, (m = new Map()));
     if (!m.has(who)) m.set(who, e.event_time);
   }
 
+  // Même règle que les rapports de performance (Paramètres › Règles horaires)
+  const arrivalOf = (t: Date) => classifyArrival(utcMinutes(t), rules).status;
+  const isLate = (t: Date) => {
+    const s = arrivalOf(t);
+    return s === 'en_retard' || s === 'absent';
+  };
+
   const days: { label: string; present: number; late: number }[] = [];
   for (let i = 13; i >= 0; i--) {
-    const d = addDays(today, -i);
-    const dow = d.getDay();
+    const d = wallDay(-i);
+    const dow = d.getUTCDay();
     if (dow === 0 || dow === 6) continue; // jours ouvrables seulement
-    const m = firstByDay.get(dayKey(d));
+    const m = firstByDay.get(utcDayKey(d));
     let late = 0;
     m?.forEach((t) => {
-      if (t.getHours() * 60 + t.getMinutes() > lateFrom) late++;
+      if (isLate(t)) late++;
     });
     days.push({
-      label: d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }),
+      label: d.toLocaleDateString('fr-FR', {
+        weekday: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }),
       present: m?.size ?? 0,
       late,
     });
   }
 
-  const todayMap = firstByDay.get(dayKey(today));
+  const todayMap = firstByDay.get(utcDayKey(today));
   const presentToday = todayMap?.size ?? 0;
   let lateToday = 0;
-  const lateList: { name: string; time: string }[] = [];
+  const lateList: { name: string; time: string; beyond?: boolean }[] = [];
   todayMap?.forEach((t, who) => {
-    if (t.getHours() * 60 + t.getMinutes() > lateFrom) {
+    const s = arrivalOf(t);
+    if (s === 'en_retard' || s === 'absent') {
       lateToday++;
-      lateList.push({
-        name: who,
-        time: t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-      });
+      lateList.push({ name: who, time: utcHm(t), beyond: s === 'absent' });
     }
   });
   // Noms lisibles pour les retards
@@ -220,7 +242,8 @@ async function personnelKpis() {
     absentToday: Math.max(agents - presentToday, 0),
     lateToday,
     presenceRate: agents > 0 ? Math.round((presentToday / agents) * 100) : null,
-    lateFrom: rules?.late_from ?? '08:40',
+    lateFrom: rules.late_from,
+    absentFrom: rules.checkin_valid_to,
     lastEventAt: lastEvent?.event_time ?? null,
     lastEventSource: lastEvent?.source ?? null,
     days,

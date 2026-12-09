@@ -1,6 +1,6 @@
 import PersonnelLayout from '@/components/layout/PersonnelLayout';
 import AutocompleteSelect from '@/components/ui/AutocompleteSelect';
-import { apiGet, apiPost, getAxiosErrorMessage } from '@/lib/fetcher';
+import { apiGet, getAxiosErrorMessage } from '@/lib/fetcher';
 import {
   DEFAULT_PRESENCE_RULES,
   type EmployeePerformanceReport,
@@ -57,8 +57,6 @@ const MonthlyPerformancePage: React.FC = () => {
   const [rules, setRules] = useState<PresenceRulesConfig | null>(
     DEFAULT_PRESENCE_RULES
   );
-  const [showRules, setShowRules] = useState(false);
-  const [savingRules, setSavingRules] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<string>('');
 
   const loadAgents = useCallback(async () => {
@@ -318,62 +316,6 @@ const MonthlyPerformancePage: React.FC = () => {
     }
   };
 
-  const saveRules = async () => {
-    if (!rules) return;
-    const norm = (hm: string) => {
-      const m = String(hm || '')
-        .trim()
-        .match(/^(\d{1,2}):(\d{2})/);
-      return m ? `${m[1].padStart(2, '0')}:${m[2]}` : hm;
-    };
-    const payload: PresenceRulesConfig = {
-      ...rules,
-      start_work_time: norm(rules.start_work_time),
-      end_work_time: norm(rules.end_work_time),
-      checkin_valid_from: norm(rules.checkin_valid_from),
-      checkin_valid_to: norm(rules.checkin_valid_to),
-      late_from: norm(rules.late_from),
-      late_until: norm(rules.late_until),
-      checkout_valid_from: norm(rules.checkout_valid_from),
-      checkout_valid_to: norm(rules.checkout_valid_to),
-    };
-    try {
-      setSavingRules(true);
-      const res = await apiPost<{
-        success: boolean;
-        message?: string;
-        rules: PresenceRulesConfig;
-        error?: string;
-      }>('/api/hikvision/presence-rules', payload);
-      if (res.success && res.rules) {
-        setRules(res.rules);
-        setMessage(res.message || 'Horaires mis à jour avec succès');
-        // Recalcul en arrière-plan — ne bloque pas le bouton
-        void loadReports();
-      } else {
-        setMessage(
-          res.message ||
-            res.error ||
-            'Échec mise à jour — les valeurs n’ont pas été sauvées'
-        );
-      }
-    } catch (e: unknown) {
-      const msg =
-        e && typeof e === 'object' && 'response' in e
-          ? String(
-              (e as { response?: { data?: { message?: string } } }).response
-                ?.data?.message || ''
-            )
-          : '';
-      setMessage(
-        msg ||
-          (e instanceof Error ? e.message : 'Erreur sauvegarde règles')
-      );
-    } finally {
-      setSavingRules(false);
-    }
-  };
-
   const active = reports.find((r) => r.employeeNo === selectedEmployee) || null;
 
   return (
@@ -399,235 +341,15 @@ const MonthlyPerformancePage: React.FC = () => {
                 </Link>
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowRules((v) => !v)}
+            <Link
+              href="/personnel/parametres/regles-horaires"
               className="inline-flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
             >
               <Cog6ToothIcon className="h-5 w-5" />
-              Horaires & cotation
-            </button>
+              Règles horaires
+            </Link>
           </div>
 
-          {showRules && rules ? (
-            <div className="mt-4 border border-emerald-100 rounded-lg bg-emerald-50/50 p-4 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-emerald-900">
-                  Configuration des horaires
-                </p>
-                <button
-                  type="button"
-                  disabled={savingRules}
-                  onClick={() => void saveRules()}
-                  className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  {savingRules ? 'Mise à jour…' : 'Mettre à jour les horaires'}
-                </button>
-              </div>
-              {message && showRules ? (
-                <p
-                  className={`text-sm ${
-                    message.toLowerCase().includes('échec') ||
-                    message.toLowerCase().includes('erreur')
-                      ? 'text-red-700'
-                      : 'text-emerald-800'
-                  }`}
-                >
-                  {message}
-                </p>
-              ) : null}
-
-              {/* Entrée */}
-              <div>
-                <p className="text-sm font-semibold text-emerald-900">
-                  Entrée (arrivée)
-                </p>
-                <p className="text-xs text-emerald-800/80 mt-0.5 mb-3">
-                  Avant {rules.checkin_valid_from} → Entrée anticipée ·{' '}
-                  {rules.checkin_valid_from}–{rules.start_work_time} à l’heure ·{' '}
-                  {rules.late_from}–{rules.late_until} retard · dès{' '}
-                  {rules.checkin_valid_to} absent
-                </p>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-                  {(
-                    [
-                      ['checkin_valid_from', 'Heure début (à l’heure dès)'],
-                      ['start_work_time', 'À l’heure jusqu’à'],
-                      ['late_from', 'Retard dès'],
-                      ['late_until', 'Retard jusqu’à'],
-                      ['checkin_valid_to', 'Absent dès'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label key={key} className="text-xs text-gray-700">
-                      <span className="block mb-1">{label}</span>
-                      <input
-                        type="time"
-                        step={60}
-                        value={rules[key] || ''}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          const m = raw.match(/^(\d{1,2}):(\d{2})/);
-                          const v = m
-                            ? `${m[1].padStart(2, '0')}:${m[2]}`
-                            : raw;
-                          setRules((prev) =>
-                            prev ? { ...prev, [key]: v } : prev
-                          );
-                        }}
-                        className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm bg-white"
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <label className="inline-flex items-center gap-2 text-sm text-gray-800">
-                    <input
-                      type="checkbox"
-                      checked={rules.count_mission_as_presence}
-                      onChange={(e) =>
-                        setRules({
-                          ...rules,
-                          count_mission_as_presence: e.target.checked,
-                        })
-                      }
-                    />
-                    Mission = présence
-                  </label>
-                  <button
-                    type="button"
-                    className="text-xs text-emerald-800 underline hover:no-underline"
-                    onClick={() =>
-                      setRules((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              checkin_valid_from: '08:00',
-                              start_work_time: '08:30',
-                              late_from: '08:40',
-                              late_until: '09:10',
-                              checkin_valid_to: '09:30',
-                            }
-                          : prev
-                      )
-                    }
-                  >
-                    Réinitialiser entrée (08:00–08:30 / 08:40–09:10 / absent 09:30)
-                  </button>
-                </div>
-              </div>
-
-              {/* Sortie */}
-              <div className="border-t border-emerald-100 pt-4">
-                <p className="text-sm font-semibold text-emerald-900">
-                  Sortie (départ)
-                </p>
-                <p className="text-xs text-emerald-800/80 mt-0.5 mb-3">
-                  Avant l’heure de fin → Sortie anticipée · fenêtre normale jusqu’à
-                  l’heure max · au-delà → Sortie tardive
-                </p>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {(
-                    [
-                      ['end_work_time', 'Heure fin de service'],
-                      ['checkout_valid_from', 'Sortie normale dès'],
-                      ['checkout_valid_to', 'Sortie normale jusqu’à'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label key={key} className="text-xs text-gray-700">
-                      <span className="block mb-1">{label}</span>
-                      <input
-                        type="time"
-                        step={60}
-                        value={rules[key] || ''}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          const m = raw.match(/^(\d{1,2}):(\d{2})/);
-                          const v = m
-                            ? `${m[1].padStart(2, '0')}:${m[2]}`
-                            : raw;
-                          setRules((prev) =>
-                            prev ? { ...prev, [key]: v } : prev
-                          );
-                        }}
-                        className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm bg-white"
-                      />
-                    </label>
-                  ))}
-                  <label className="text-xs text-gray-700">
-                    <span className="block mb-1">Tolérance sortie tôt (min)</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={rules.early_leave_allowable_minutes}
-                      onChange={(e) =>
-                        setRules({
-                          ...rules,
-                          early_leave_allowable_minutes: Number(e.target.value),
-                        })
-                      }
-                      className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
-                    />
-                  </label>
-                </div>
-                <p className="mt-2 text-xs text-gray-500">
-                  Sans pointage de sortie : remarque « Absent ».
-                </p>
-              </div>
-
-              {/* Cotation */}
-              <div className="border-t border-emerald-100 pt-4">
-                <p className="text-sm font-semibold text-emerald-900">
-                  Scores & seuils (cotation)
-                </p>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                  {(
-                    [
-                      ['score_on_time', 'Score à l’heure'],
-                      ['score_late', 'Score retard (entrée)'],
-                      ['score_early_leave', 'Score sortie tôt'],
-                      ['score_late_exit', 'Score sortie tardive'],
-                      ['score_absent', 'Score absence'],
-                      ['score_mission_day', 'Score mission'],
-                      ['excellent_min', 'Seuil Excellent (min)'],
-                      ['bon_min', 'Seuil Bon (min)'],
-                      ['moyen_min', 'Seuil Moyen (min)'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label key={key} className="text-xs text-gray-700">
-                      <span className="block mb-1">{label}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={rules[key]}
-                        onChange={(e) =>
-                          setRules({
-                            ...rules,
-                            [key]: Number(e.target.value),
-                          })
-                        }
-                        className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={savingRules}
-                  onClick={() => void saveRules()}
-                  className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  {savingRules ? 'Mise à jour…' : 'Mettre à jour les horaires'}
-                </button>
-                <span className="text-xs text-gray-500">
-                  Modifiez les heures début/fin puis cliquez ici pour enregistrer.
-                </span>
-              </div>
-            </div>
-          ) : null}
         </div>
 
         <div className="bg-white rounded-lg shadow p-6">
@@ -851,7 +573,7 @@ const MonthlyPerformancePage: React.FC = () => {
                   )}
                   <p className="text-xs text-gray-500 mt-1">
                     Période {active.from} → {active.to} · Horaires{' '}
-                    {active.rules.start_work_time}–{active.rules.end_work_time}
+                    {active.rules.checkin_valid_from}–{active.rules.end_work_time}
                   </p>
                   <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
                     {(

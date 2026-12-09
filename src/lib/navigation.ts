@@ -289,6 +289,18 @@ export const MODULE_DEFS: ModuleDef[] = [
           },
         ],
       },
+      {
+        label: 'Paramètres',
+        items: [
+          {
+            label: 'Règles horaires',
+            href: '/personnel/parametres/regles-horaires',
+            icon: Cog6ToothIcon,
+            anyOf: [P.PRESENCE_MANAGE, P.MODULE_ADMIN],
+            keywords: 'retard horaire seuil sortie anticipée entrée absent cotation timetable',
+          },
+        ],
+      },
     ],
   },
   {

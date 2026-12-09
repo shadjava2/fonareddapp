@@ -149,6 +149,7 @@ export function AttendancePdfDocument({
                   year: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit',
+                  timeZone: 'UTC',
                 })}
               </Text>
               <Text style={[styles.td, styles.cellStat]}>

@@ -128,3 +128,68 @@ export type EmployeePerformanceReport = {
   totals: Omit<MonthPerformanceSummary, 'year' | 'month' | 'monthLabel' | 'days'>;
   months: MonthPerformanceSummary[];
 };
+
+/* ------------------------------------------------------------------ */
+/* Règles de classement — source unique (rapports, tableau de bord,    */
+/* page Paramètres › Règles horaires). Pur, utilisable côté navigateur. */
+/* ------------------------------------------------------------------ */
+
+export function hmToMin(hm: string | null | undefined): number {
+  const m = String(hm ?? '').match(/^(\d{1,2}):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+}
+
+export function minToHm(min: number): string {
+  const v = Math.max(0, Math.min(24 * 60 - 1, Math.round(min)));
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Arrivée (première entrée du jour, heure du lecteur en minutes) :
+ *  - avant checkin_valid_from        → Entrée anticipée
+ *  - jusqu'à late_from (exclu)       → À l'heure
+ *  - de late_from à checkin_valid_to → En retard
+ *  - dès checkin_valid_to            → Absent (arrivée hors délai)
+ */
+export function arrivalStatusFor(
+  entryMin: number,
+  rules: PresenceRulesConfig
+): 'entree_anticipee' | 'a_l_heure' | 'en_retard' | 'absent' {
+  const earlyBefore = hmToMin(rules.checkin_valid_from);
+  const lateFrom = hmToMin(rules.late_from);
+  const absentFrom = hmToMin(rules.checkin_valid_to);
+  if (entryMin >= absentFrom) return 'absent';
+  if (entryMin < earlyBefore) return 'entree_anticipee';
+  if (entryMin >= lateFrom) return 'en_retard';
+  return 'a_l_heure';
+}
+
+/**
+ * Départ (dernière sortie du jour) :
+ *  - avant end_work_time          → Sortie anticipée
+ *  - après checkout_valid_to      → Sortie tardive
+ *  - sinon                        → Normale
+ */
+export function departureStatusFor(
+  exitMin: number,
+  rules: PresenceRulesConfig
+): 'sortie_anticipee' | 'sortie_tardive' | 'normale' {
+  const endMin = hmToMin(rules.end_work_time);
+  const lateAfter = Math.max(endMin, hmToMin(rules.checkout_valid_to));
+  if (exitMin < endMin) return 'sortie_anticipee';
+  if (exitMin > lateAfter) return 'sortie_tardive';
+  return 'normale';
+}
+
+/** Résumé lisible des règles (page de paramétrage, PDF). */
+export function describePresenceRules(r: PresenceRulesConfig): string {
+  const lateFrom = hmToMin(r.late_from);
+  const absentFrom = hmToMin(r.checkin_valid_to);
+  return (
+    `Entrée : avant ${r.checkin_valid_from} = entrée anticipée ; ` +
+    `${r.checkin_valid_from}–${minToHm(lateFrom - 1)} à l’heure ; ` +
+    `${r.late_from}–${minToHm(absentFrom - 1)} retard ; absent dès ${r.checkin_valid_to}. ` +
+    `Sortie : avant ${r.end_work_time} = sortie anticipée ; après ${r.checkout_valid_to} = sortie tardive.` +
+    (r.count_mission_as_presence ? ' Mission = présence.' : '')
+  );
+}

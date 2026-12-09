@@ -1,6 +1,10 @@
 import PersonnelLayout from '@/components/layout/PersonnelLayout';
 import Pagination from '@/components/ui/Pagination';
-import { formatDateTimeFR } from '@/lib/formatDate';
+import {
+  formatPointageDateTimeFR,
+  pointageInputForDay,
+  pointageInputToIso,
+} from '@/lib/formatDate';
 import { apiGet } from '@/lib/fetcher';
 import type { AttendanceSortField } from '@/lib/hikvision/attendance-report-data';
 import {
@@ -40,17 +44,8 @@ const ReportsPage: React.FC = () => {
   const [totalItems, setTotalItems] = useState(0);
 
   /** Période large par défaut (90 j.) pour inclure les pointages hors du mois courant */
-  const [startTime, setStartTime] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 90);
-    d.setHours(0, 0, 0, 0);
-    return d.toISOString().slice(0, 16);
-  });
-  const [endTime, setEndTime] = useState(() => {
-    const d = new Date();
-    d.setHours(23, 59, 59, 999);
-    return d.toISOString().slice(0, 16);
-  });
+  const [startTime, setStartTime] = useState(() => pointageInputForDay(-90));
+  const [endTime, setEndTime] = useState(() => pointageInputForDay(0, true));
   const [department, setDepartment] = useState('');
   const [name, setName] = useState('');
   const [personId, setPersonId] = useState('');
@@ -85,9 +80,9 @@ const ReportsPage: React.FC = () => {
         sortOrder: so,
       });
       if (filters?.startTime)
-        params.set('startTime', new Date(filters.startTime).toISOString());
+        params.set('startTime', pointageInputToIso(filters.startTime));
       if (filters?.endTime)
-        params.set('endTime', new Date(filters.endTime).toISOString());
+        params.set('endTime', pointageInputToIso(filters.endTime));
       if (filters?.department) params.set('department', filters.department);
       if (filters?.name) params.set('name', filters.name);
       if (filters?.employee_no) params.set('employee_no', filters.employee_no);
@@ -132,14 +127,9 @@ const ReportsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    const start = new Date();
-    start.setDate(start.getDate() - 90);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date();
-    end.setHours(23, 59, 59, 999);
     void fetchRecords(1, itemsPerPage, {
-      startTime: start.toISOString().slice(0, 16),
-      endTime: end.toISOString().slice(0, 16),
+      startTime: pointageInputForDay(-90),
+      endTime: pointageInputForDay(0, true),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chargement initial avec période par défaut
   }, []);
@@ -264,14 +254,8 @@ const ReportsPage: React.FC = () => {
   };
 
   const handleReset = () => {
-    const d = new Date();
-    const start = new Date(d);
-    start.setDate(start.getDate() - 90);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(d);
-    end.setHours(23, 59, 59, 999);
-    setStartTime(start.toISOString().slice(0, 16));
-    setEndTime(end.toISOString().slice(0, 16));
+    setStartTime(pointageInputForDay(-90));
+    setEndTime(pointageInputForDay(0, true));
     setDepartment('');
     setName('');
     setPersonId('');
@@ -284,8 +268,8 @@ const ReportsPage: React.FC = () => {
       1,
       itemsPerPage,
       {
-        startTime: start.toISOString().slice(0, 16),
-        endTime: end.toISOString().slice(0, 16),
+        startTime: pointageInputForDay(-90),
+        endTime: pointageInputForDay(0, true),
       },
       { sortBy: 'event_time', sortOrder: 'desc' },
       { pointageDirection: '', deviceIp: '' }
@@ -327,13 +311,13 @@ const ReportsPage: React.FC = () => {
     );
   };
 
-  const formatTime = (timeStr: string) => formatDateTimeFR(timeStr);
+  const formatTime = (timeStr: string) => formatPointageDateTimeFR(timeStr);
 
   const buildAttendancePdfSearchParams = (scope: 'collective' | 'individual') => {
     const params = new URLSearchParams();
     params.set('scope', scope);
-    params.set('startTime', new Date(startTime).toISOString());
-    params.set('endTime', new Date(endTime).toISOString());
+    params.set('startTime', pointageInputToIso(startTime));
+    params.set('endTime', pointageInputToIso(endTime));
     params.set('sortBy', sortBy);
     params.set('sortOrder', sortOrder);
     if (department.trim()) params.set('department', department.trim());
