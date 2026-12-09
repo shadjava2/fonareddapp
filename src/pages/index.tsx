@@ -28,13 +28,16 @@ const IndexPage: React.FC = () => {
     general?: string;
   }>({});
   const router = useRouter();
-  const { user, setUser } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
-  // Déjà connecté : aller directement à l'accueil ; précharger l'accueil sinon
+  // Déjà connecté : aller directement à l'accueil.
+  // Ne PAS précharger /home tant qu'on n'est pas connecté : sans cookie, le
+  // middleware répond par une redirection vers « / » que Next garde en cache,
+  // et la navigation après connexion retombait sur la page de connexion
+  // (bouton bloqué sur « Veuillez patienter… »).
   useEffect(() => {
     if (user) void router.replace('/home');
-    else void router.prefetch('/home');
   }, [user, router]);
 
   const validateForm = () => {
@@ -81,16 +84,11 @@ const IndexPage: React.FC = () => {
         // Stocker le token dans un cookie
         document.cookie = `authToken=${response.token}; path=/; max-age=43200; samesite=strict`;
 
-        setUser({
-          ...response.user,
-          permissions: response.user.permissions ?? [],
-          services: Array.isArray(response.user.services)
-            ? response.user.services.map(Number)
-            : [],
-        });
-
-        // Remplace l'entrée d'historique : « Retour » ne ramène pas au formulaire
-        void router.replace('/home');
+        // Chargement complet de l'accueil (le cookie vient d'être posé : on
+        // évite tout résultat de middleware mis en cache côté client).
+        // replace : « Retour » ne ramène pas au formulaire.
+        window.location.replace('/home');
+        return;
       } else {
         const errorMessage = response.message || 'Identifiants incorrects';
         setErrors({ general: errorMessage });
