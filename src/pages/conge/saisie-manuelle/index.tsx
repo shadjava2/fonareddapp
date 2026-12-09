@@ -7,7 +7,12 @@ import { useToast } from '@/hooks/useToast';
 import { countFonareddWorkingDays } from '@/lib/calendrier';
 import { apiDelete, apiGet, apiPost, apiPut, getAxiosErrorMessage } from '@/lib/fetcher';
 import { formatDecimalFR } from '@/lib/formatDate';
-import { DocumentPlusIcon } from '@heroicons/react/24/outline';
+import {
+  JustificatifsList,
+  JustificatifsPicker,
+  uploadJustificatifs,
+} from '@/components/conge/Justificatifs';
+import { DocumentPlusIcon, PaperClipIcon } from '@heroicons/react/24/outline';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 type AgentOption = { value: string; label: string };
@@ -42,6 +47,7 @@ type Saisie = {
   nbrjour: number | null;
   sansPoints: boolean;
   commentaire: string;
+  nbFichiers?: number;
 };
 
 const SaisieManuelleCongePage: React.FC = () => {
@@ -64,6 +70,13 @@ const SaisieManuelleCongePage: React.FC = () => {
   /** Saisie en cours de modification (null = nouvelle saisie) */
   const [editing, setEditing] = useState<Saisie | null>(null);
   const [saisies, setSaisies] = useState<Saisie[]>([]);
+  /** Justificatifs choisis, envoyés après l'enregistrement de la saisie */
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [uploadInfo, setUploadInfo] = useState('');
+  const [storedCount, setStoredCount] = useState(0);
+  const [filesRefresh, setFilesRefresh] = useState(0);
+  /** Saisie dont on consulte les justificatifs dans la liste */
+  const [openFilesId, setOpenFilesId] = useState<string | null>(null);
 
   const loadSaisies = useCallback(async () => {
     try {
@@ -88,6 +101,9 @@ const SaisieManuelleCongePage: React.FC = () => {
     setNbrjour('');
     setSansPoints(false);
     setErrors({});
+    setPendingFiles([]);
+    setUploadInfo('');
+    setStoredCount(0);
   };
 
   const startEdit = (row: Saisie) => {
@@ -100,6 +116,8 @@ const SaisieManuelleCongePage: React.FC = () => {
     setSansPoints(row.sansPoints);
     setCommentaire(row.commentaire || '');
     setErrors({});
+    setPendingFiles([]);
+    setUploadInfo('');
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -313,15 +331,28 @@ const SaisieManuelleCongePage: React.FC = () => {
         sansPoints,
       };
       const res = editing
-        ? await apiPut<{ success: boolean; message?: string }>(
+        ? await apiPut<{ success: boolean; message?: string; demandeId?: string }>(
             `/api/conge/saisie-manuelle?id=${editing.id}`,
             payload
           )
-        : await apiPost<{ success: boolean; message?: string }>(
+        : await apiPost<{ success: boolean; message?: string; demandeId?: string }>(
             '/api/conge/saisie-manuelle',
             payload
           );
       if (res.success) {
+        const demandeId = res.demandeId || editing?.id;
+        if (demandeId && pendingFiles.length > 0) {
+          const up = await uploadJustificatifs(demandeId, pendingFiles, (d, t) =>
+            setUploadInfo(`Envoi des justificatifs : ${d}/${t}…`)
+          );
+          setUploadInfo('');
+          if (up.errors.length > 0) {
+            showError(
+              'Justificatifs',
+              `Congé enregistré, mais ${up.errors.length} fichier(s) non envoyé(s) : ${up.errors.join(' ; ')}. Rejoignez-les via « Justificatifs » dans la liste.`
+            );
+          }
+        }
         showSuccess(res.message || 'Congé enregistré.');
         resetForm();
         await Promise.all([loadSolde(utilisateurId), loadSaisies()]);
@@ -542,6 +573,38 @@ const SaisieManuelleCongePage: React.FC = () => {
               </div>
 
               <div>
+                <p className="mb-1 block text-sm font-medium text-gray-700">
+                  Justificatifs
+                  {sansPoints ? (
+                    <span className="ml-1 font-normal text-amber-800">
+                      (recommandé pour un congé maladie ou exceptionnel)
+                    </span>
+                  ) : (
+                    <span className="ml-1 font-normal text-gray-500">(optionnel)</span>
+                  )}
+                </p>
+                {editing ? (
+                  <div className="mb-3">
+                    <JustificatifsList
+                      demandeId={editing.id}
+                      canDelete
+                      refreshKey={filesRefresh}
+                      onCount={setStoredCount}
+                    />
+                  </div>
+                ) : null}
+                <JustificatifsPicker
+                  files={pendingFiles}
+                  onChange={setPendingFiles}
+                  alreadyStored={editing ? storedCount : 0}
+                  disabled={submitting}
+                />
+                {uploadInfo ? (
+                  <p className="mt-2 text-sm text-canopy-700">{uploadInfo}</p>
+                ) : null}
+              </div>
+
+              <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
                   Commentaire (optionnel)
                 </label>
@@ -561,6 +624,7 @@ const SaisieManuelleCongePage: React.FC = () => {
                 loading={submitting}
                 disabled={!canSubmit || submitting || soldeLoading}
               >
+                {pendingFiles.length > 0 ? `(${pendingFiles.length} justificatif(s)) ` : ''}
                 {editing
                   ? 'Enregistrer la modification'
                   : sansPoints
@@ -587,13 +651,14 @@ const SaisieManuelleCongePage: React.FC = () => {
                     <th className="py-2 pr-3">Période</th>
                     <th className="py-2 pr-3">Jours</th>
                     <th className="py-2 pr-3">Solde</th>
+                    <th className="py-2 pr-3">Justificatifs</th>
                     <th className="py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {saisies.map((r) => (
+                    <React.Fragment key={r.id}>
                     <tr
-                      key={r.id}
                       className={`border-b last:border-0 ${editing?.id === r.id ? 'bg-amber-50' : ''}`}
                     >
                       <td className="py-2 pr-3">{r.demandeur}</td>
@@ -604,6 +669,18 @@ const SaisieManuelleCongePage: React.FC = () => {
                       <td className="py-2 pr-3">{r.nbrjour}</td>
                       <td className="py-2 pr-3">
                         {r.sansPoints ? 'Sans points' : 'Débité'}
+                      </td>
+                      <td className="py-2 pr-3">
+                        <button
+                          type="button"
+                          onClick={() => setOpenFilesId(openFilesId === r.id ? null : r.id)}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-1 ${
+                            r.nbFichiers ? 'text-canopy-700 hover:bg-leaf-50' : 'text-gray-400 hover:bg-gray-50'
+                          }`}
+                        >
+                          <PaperClipIcon className="h-4 w-4" />
+                          {r.nbFichiers || 0}
+                        </button>
                       </td>
                       <td className="py-2 text-right whitespace-nowrap">
                         <button
@@ -622,6 +699,28 @@ const SaisieManuelleCongePage: React.FC = () => {
                         </button>
                       </td>
                     </tr>
+                    {openFilesId === r.id ? (
+                      <tr className="border-b bg-gray-50/60">
+                        <td colSpan={7} className="px-3 py-3">
+                          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+                            Justificatifs de {r.demandeur} ({r.du} → {r.au})
+                          </p>
+                          <JustificatifsList
+                            demandeId={r.id}
+                            canDelete
+                            onCount={(n) =>
+                              setSaisies((prev) =>
+                                prev.map((x) => (x.id === r.id ? { ...x, nbFichiers: n } : x))
+                              )
+                            }
+                          />
+                          <p className="mt-2 text-xs text-gray-500">
+                            Pour ajouter un document, cliquez sur « Modifier ».
+                          </p>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </React.Fragment>
                   ))}
                 </tbody>
               </table>

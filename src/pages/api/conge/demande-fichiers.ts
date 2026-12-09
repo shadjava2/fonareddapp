@@ -28,7 +28,19 @@ const ALLOWED_MIME = new Set([
   'image/jpg',
   'image/png',
 ]);
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 10 * 1024 * 1024;
+
+/** Vérifie le contenu réel du fichier (signature), pas seulement le type annoncé. */
+function sniffMime(buf: Buffer): string | null {
+  if (buf.length >= 5 && buf.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (
+    buf.length >= 8 &&
+    buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  )
+    return 'image/png';
+  return null;
+}
 
 function safeName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 180);
@@ -39,6 +51,8 @@ function canViewAttachments(user: any): boolean {
     PERMISSIONS.CONGE_ATTACHMENT_VIEW,
     PERMISSIONS.CONGE_REQUEST,
     PERMISSIONS.CONGE_TRAITEMENT,
+    PERMISSIONS.CONGE_TRAITEMENT_ACT,
+    PERMISSIONS.CONGE_MANAGE,
     PERMISSIONS.MODULE_CONGE,
     PERMISSIONS.MODULE_ADMIN,
   ]);
@@ -110,9 +124,10 @@ export default async function handler(
         res.setHeader('Content-Type', mime);
         res.setHeader('Cache-Control', 'private, no-store');
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        const asAttachment = String(req.query.attachment || '') === '1';
         res.setHeader(
           'Content-Disposition',
-          `inline; filename*=UTF-8''${encodeURIComponent(filename)}`
+          `${asAttachment ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(filename)}`
         );
         const stream = createReadStream(abs);
         stream.pipe(res);
@@ -157,6 +172,9 @@ export default async function handler(
           PERMISSIONS.CONGE_ATTACHMENT_UPLOAD,
           PERMISSIONS.CONGE_REQUEST,
           PERMISSIONS.CONGE_REQUEST_CREATE,
+          PERMISSIONS.CONGE_MANAGE,
+          PERMISSIONS.CONGE_TRAITEMENT,
+          PERMISSIONS.CONGE_TRAITEMENT_ACT,
           PERMISSIONS.MODULE_CONGE,
           PERMISSIONS.MODULE_ADMIN,
         ])
@@ -210,12 +228,22 @@ export default async function handler(
         if (buf.length === 0 || buf.length > MAX_BYTES) {
           return res.status(400).json({
             success: false,
-            message: `Fichier trop volumineux ou vide: ${nom} (max 5 Mo)`,
+            message: `Fichier trop volumineux ou vide: ${nom} (max 10 Mo)`,
+          });
+        }
+        const real = sniffMime(buf);
+        if (!real) {
+          return res.status(400).json({
+            success: false,
+            message: `Contenu non reconnu pour ${nom} : seuls les vrais PDF, JPG et PNG sont acceptés.`,
           });
         }
         const filename = `${randomUUID()}-${safeName(nom)}`;
         const abs = path.join(uploadDir, filename);
-        await fs.writeFile(abs, buf);
+        // Écriture atomique : fichier temporaire puis renommage
+        const tmp = `${abs}.part`;
+        await fs.writeFile(tmp, buf);
+        await fs.rename(tmp, abs);
         const chemin = `/uploads/conge/${fkDemande}/${filename}`;
         await prisma.$executeRawUnsafe(
           `INSERT INTO congedemande_fichier
@@ -224,7 +252,7 @@ export default async function handler(
           fkDemande,
           nom.slice(0, 255),
           chemin,
-          mime,
+          real,
           buf.length,
           Number(user.id)
         );
@@ -237,7 +265,7 @@ export default async function handler(
           id: newId,
           nom_original: nom,
           chemin,
-          mime,
+          mime: real,
           taille: buf.length,
           url: newId ? downloadUrl(newId) : chemin,
         });
@@ -256,6 +284,9 @@ export default async function handler(
           PERMISSIONS.CONGE_ATTACHMENT_UPLOAD,
           PERMISSIONS.CONGE_REQUEST_EDIT,
           PERMISSIONS.CONGE_REQUEST,
+          PERMISSIONS.CONGE_MANAGE,
+          PERMISSIONS.CONGE_TRAITEMENT,
+          PERMISSIONS.CONGE_TRAITEMENT_ACT,
           PERMISSIONS.MODULE_ADMIN,
         ])
       ) {

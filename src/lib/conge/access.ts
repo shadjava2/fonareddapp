@@ -10,6 +10,14 @@ export const CONGE_VIEW_ALL_PERMS = [
   P.MODULE_ADMIN,
 ];
 
+/** Droits de la page Saisie manuelle (création, modification, justificatifs). */
+export const MANUAL_ENTRY_PERMS = [
+  P.CONGE_MANAGE,
+  P.CONGE_TRAITEMENT,
+  P.CONGE_TRAITEMENT_ACT,
+  P.MODULE_ADMIN,
+];
+
 export type DemandeAccess = {
   exists: boolean;
   /** Le demandeur (ou la personne qui a saisi la demande) */
@@ -42,7 +50,7 @@ export async function getDemandeAccess(
   const [demande, validatorCount] = await Promise.all([
     prisma.congedemande.findUnique({
       where: { id },
-      select: { id: true, usercreateid: true, idremplacant: true },
+      select: { id: true, usercreateid: true, idremplacant: true, section: true },
     }),
     (prisma as any).congetraitements.count({
       where: { fkDemande: id, userupdateid: uid },
@@ -53,7 +61,11 @@ export async function getDemandeAccess(
   const isValidator =
     validatorCount > 0 ||
     (demande.idremplacant != null && demande.idremplacant === uid);
-  const isManager = hasAnyPermission(user, CONGE_VIEW_ALL_PERMS);
+  // Saisie manuelle : gérée par ceux qui ont le droit de saisir (RH / validateurs)
+  const isManualEntry = String(demande.section || '').startsWith('Saisie manuelle');
+  const isManager =
+    hasAnyPermission(user, CONGE_VIEW_ALL_PERMS) ||
+    (isManualEntry && hasAnyPermission(user, MANUAL_ENTRY_PERMS));
   return {
     exists: true,
     isOwner,
