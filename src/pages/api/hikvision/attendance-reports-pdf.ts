@@ -100,9 +100,9 @@ async function handler(
 
     const periodParts: string[] = [];
     if (query.startTime)
-      periodParts.push(`du ${new Date(query.startTime).toLocaleString('fr-FR')}`);
+      periodParts.push(`du ${new Date(query.startTime).toLocaleString('fr-FR', { timeZone: 'UTC' })}`);
     if (query.endTime)
-      periodParts.push(`au ${new Date(query.endTime).toLocaleString('fr-FR')}`);
+      periodParts.push(`au ${new Date(query.endTime).toLocaleString('fr-FR', { timeZone: 'UTC' })}`);
     const periodLine =
       periodParts.length > 0
         ? `Période : ${periodParts.join(' ')}`

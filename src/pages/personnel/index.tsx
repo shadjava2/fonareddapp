@@ -6,7 +6,7 @@ import {
   useDashboard,
 } from '@/components/dashboard/Kpi';
 import PersonnelLayout from '@/components/layout/PersonnelLayout';
-import { formatDateTimeFR } from '@/lib/formatDate';
+import { formatPointageDateTimeFR } from '@/lib/formatDate';
 import Link from 'next/link';
 import React from 'react';
 
@@ -20,7 +20,9 @@ interface PersonnelKpis {
   lastEventAt: string | null;
   lastEventSource: string | null;
   days: { label: string; present: number; late: number }[];
-  lateList: { name: string; time: string }[];
+  absentFrom?: string;
+  onLeaveToday?: number;
+  lateList: { name: string; time: string; beyond?: boolean }[];
 }
 
 const SOURCE: Record<string, string> = {
@@ -56,7 +58,7 @@ const PersonnelDashboard: React.FC = () => {
       )}
       {stale && (
         <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Dernier pointage reçu le {formatDateTimeFR(data!.lastEventAt!)} : les
+          Dernier pointage reçu le {formatPointageDateTimeFR(data!.lastEventAt!)} : les
           chiffres du jour sont incomplets tant que les pointages récents ne sont
           pas importés.
         </p>
@@ -77,7 +79,7 @@ const PersonnelDashboard: React.FC = () => {
         <KpiTile
           label="Retards aujourd’hui"
           value={data?.lateToday ?? '—'}
-          hint={data ? `Arrivée après ${data.lateFrom}` : undefined}
+          hint={data ? `Arrivée à partir de ${data.lateFrom}` : undefined}
           href="/personnel/presence-monitoring"
           attention={!!data && data.lateToday > 0}
           loading={loading}
@@ -85,7 +87,11 @@ const PersonnelDashboard: React.FC = () => {
         <KpiTile
           label="Sans pointage aujourd’hui"
           value={data?.absentToday ?? '—'}
-          hint="Absents, en congé ou en mission"
+          hint={
+            data?.onLeaveToday
+              ? `Hors ${data.onLeaveToday} agent(s) en congé`
+              : 'Absents ou en mission'
+          }
           href="/personnel/presence-monitoring"
           loading={loading}
         />
@@ -120,7 +126,12 @@ const PersonnelDashboard: React.FC = () => {
               {data?.lateList.map((l) => (
                 <li key={l.name} className="flex justify-between gap-3 py-2 text-sm">
                   <span className="truncate text-ink">{l.name}</span>
-                  <span className="tabular shrink-0 text-amber-700">{l.time}</span>
+                  <span className="tabular shrink-0 text-amber-700">
+                    {l.time}
+                    {l.beyond ? (
+                      <span className="ml-2 text-xs text-red-700">hors délai</span>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -131,7 +142,7 @@ const PersonnelDashboard: React.FC = () => {
       <p className="mt-4 text-xs text-stone-500">
         Dernier pointage reçu :{' '}
         {data?.lastEventAt
-          ? `${formatDateTimeFR(data.lastEventAt)}${
+          ? `${formatPointageDateTimeFR(data.lastEventAt)}${
               data.lastEventSource && SOURCE[data.lastEventSource]
                 ? ` (${SOURCE[data.lastEventSource]})`
                 : ''

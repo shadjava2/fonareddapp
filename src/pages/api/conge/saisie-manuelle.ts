@@ -1,4 +1,8 @@
 import { requireApiPermissions } from '@/lib/api-auth';
+import { ensureCongeSchemaAdditive } from '@/lib/conge/superviseur-principal';
+import { getCongeUploadsRoot } from '@/lib/conge/uploads-path';
+import fs from 'fs/promises';
+import path from 'path';
 import { countFonareddWorkingDays } from '@/lib/calendrier';
 import { prisma } from '@/lib/prisma';
 import { PERMISSIONS } from '@/lib/rbac';
@@ -40,9 +44,25 @@ export default async function handler(
           })
         ).map((t) => [String(t.id), t.nom])
       );
+      // Nombre de justificatifs par saisie
+      const nbFichiers = new Map<string, number>();
+      if (rows.length > 0) {
+        try {
+          await ensureCongeSchemaAdditive();
+          const counts = await prisma.$queryRawUnsafe<Array<{ fkDemande: bigint; n: bigint }>>(
+            `SELECT fkDemande, COUNT(*) AS n FROM congedemande_fichier
+             WHERE fkDemande IN (${rows.map(() => '?').join(',')}) GROUP BY fkDemande`,
+            ...rows.map((r) => r.id)
+          );
+          for (const c of counts) nbFichiers.set(String(c.fkDemande), Number(c.n));
+        } catch (e) {
+          console.warn('saisie-manuelle: comptage justificatifs', e);
+        }
+      }
       return res.status(200).json({
         success: true,
         saisies: rows.map((r) => ({
+          nbFichiers: nbFichiers.get(String(r.id)) ?? 0,
           id: String(r.id),
           utilisateurId: r.usercreateid != null ? String(r.usercreateid) : '',
           demandeur: r.demandeur,
@@ -156,6 +176,20 @@ export default async function handler(
       await tx.congetraitements.deleteMany({ where: { fkDemande: existing!.id } });
       await tx.congedemande.delete({ where: { id: existing!.id } });
     });
+    // Justificatifs liés : lignes en base puis dossier sur disque
+    try {
+      await ensureCongeSchemaAdditive();
+      await prisma.$executeRawUnsafe(
+        'DELETE FROM congedemande_fichier WHERE fkDemande = ?',
+        existing!.id
+      );
+      await fs.rm(path.join(getCongeUploadsRoot(), String(existing!.id)), {
+        recursive: true,
+        force: true,
+      });
+    } catch (e) {
+      console.warn('saisie-manuelle DELETE: justificatifs', e);
+    }
     return res.status(200).json({
       success: true,
       message: 'Saisie supprimée, solde rétabli.',

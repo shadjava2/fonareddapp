@@ -9,7 +9,9 @@ import {
   type LeaveDayMap,
 } from '@/lib/presence/leave-day-lookup';
 import {
+  arrivalStatusFor,
   DEFAULT_PRESENCE_RULES,
+  departureStatusFor,
   type ArrivalStatus,
   type DayPerformanceRow,
   type DepartureStatus,
@@ -394,27 +396,17 @@ function isWorkingDay(dateKey: string, holidayMd: Set<string>): boolean {
   return true;
 }
 
-function classifyArrival(
+export function classifyArrival(
   entryMin: number,
   rules: PresenceRulesConfig
 ): { status: ArrivalStatus; remark?: string } {
-  const r = sanitizePresenceRules(rules);
-  const onTimeFrom = hmToMinutes(r.checkin_valid_from);
-  const onTimeUntil = hmToMinutes(r.start_work_time);
-  const lateFrom = hmToMinutes(r.late_from);
-  const absentFrom = hmToMinutes(r.checkin_valid_to);
-
-  if (entryMin >= absentFrom) {
-    return { status: 'absent', remark: 'Absent' };
-  }
-  // Avant l’heure de début → Entrée anticipée (miroir de Sortie anticipée)
-  if (entryMin < onTimeFrom) {
-    return { status: 'entree_anticipee', remark: 'Entrée anticipée' };
-  }
-  if (entryMin > onTimeUntil || entryMin >= lateFrom) {
-    return { status: 'en_retard', remark: 'Retard' };
-  }
-  return { status: 'a_l_heure' };
+  const status = arrivalStatusFor(entryMin, sanitizePresenceRules(rules));
+  const remark: Record<string, string | undefined> = {
+    absent: 'Absent',
+    entree_anticipee: 'Entrée anticipée',
+    en_retard: 'Retard',
+  };
+  return { status, remark: remark[status] };
 }
 
 /** Règle unique de départ — toujours basée sur l’heure de sortie. */
@@ -422,18 +414,12 @@ function classifyDeparture(
   exitMin: number,
   rules: PresenceRulesConfig
 ): { status: DepartureStatus; remark?: string } {
-  const r = sanitizePresenceRules(rules);
-  const endMin = hmToMinutes(r.end_work_time);
-  const windowTo = Math.max(endMin, hmToMinutes(r.checkout_valid_to));
-
-  // Avant l’heure de fin de service → sortie anticipée (tolérance non appliquée ici)
-  if (exitMin < endMin) {
-    return { status: 'sortie_anticipee', remark: 'Sortie anticipée' };
-  }
-  if (exitMin > windowTo) {
-    return { status: 'sortie_tardive', remark: 'Sortie tardive' };
-  }
-  return { status: 'normale' };
+  const status = departureStatusFor(exitMin, sanitizePresenceRules(rules));
+  const remark: Record<string, string | undefined> = {
+    sortie_anticipee: 'Sortie anticipée',
+    sortie_tardive: 'Sortie tardive',
+  };
+  return { status, remark: remark[status] };
 }
 
 /** Remarques courtes pour lecture administrative (max 3). */

@@ -9,6 +9,7 @@ import {
   findPresenceActionsByYearRange,
 } from '@/lib/presence/presence-monitoring-store';
 import { prisma } from '@/lib/prisma';
+import { matchUnlinkedAcsByName } from '@/lib/hikvision/acs-name-match';
 
 export type MonitoringActionCode =
   | 'pending'
@@ -236,6 +237,22 @@ async function loadMaladieDaysByEmployee(
     const list = empByUser.get(key) || [];
     if (!list.includes(emp)) list.push(emp);
     empByUser.set(key, list);
+  }
+  // Agents non liés à un compte : rapprochement par le nom
+  if (userIds.some((id) => !empByUser.has(String(id)))) {
+    try {
+      const { single } = await matchUnlinkedAcsByName();
+      const linkedKeys = new Set(empByUser.keys());
+      for (const m of single) {
+        const k = String(m.userId);
+        if (linkedKeys.has(k) || !m.employeeNo) continue;
+        const list = empByUser.get(k) || [];
+        if (!list.includes(m.employeeNo)) list.push(m.employeeNo);
+        empByUser.set(k, list);
+      }
+    } catch (e) {
+      console.warn('presence-monitoring: rapprochement par nom impossible', e);
+    }
   }
 
   for (const d of demandes) {

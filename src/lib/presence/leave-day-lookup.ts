@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
+import { matchUnlinkedAcsByName } from '@/lib/hikvision/acs-name-match';
 
 export type LeaveDayKind = 'conge' | 'conge_non_justifie';
 
@@ -128,6 +129,24 @@ export async function loadLeaveDaysByEmployee(
   }
 
   const empByUser = await employeeNosBySystemUserIds([...userIds]);
+
+  // Agents du lecteur non liés à un compte : rapprochement par le nom
+  const missing = [...userIds].filter((id) => !empByUser.has(String(id)));
+  if (missing.length > 0) {
+    try {
+      const { single } = await matchUnlinkedAcsByName();
+      const wanted = new Set(missing.map(String));
+      for (const m of single) {
+        const k = String(m.userId);
+        if (!wanted.has(k) || !m.employeeNo) continue;
+        const list = empByUser.get(k) || [];
+        if (!list.includes(m.employeeNo)) list.push(m.employeeNo);
+        empByUser.set(k, list);
+      }
+    } catch (e) {
+      console.warn('leave-day-lookup: rapprochement par nom impossible', e);
+    }
+  }
 
   for (const d of demandes) {
     if (!d.usercreateid || !d.du || !d.au) continue;

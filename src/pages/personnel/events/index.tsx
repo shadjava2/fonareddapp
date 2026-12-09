@@ -2,7 +2,7 @@ import PersonnelLayout from '@/components/layout/PersonnelLayout';
 import AutocompleteSelect from '@/components/ui/AutocompleteSelect';
 import Pagination from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
-import { formatDateFR, formatDateTimeFR } from '@/lib/formatDate';
+import { formatDateFR, formatPointageDateTimeFR } from '@/lib/formatDate';
 import { apiDelete, apiGet, apiPost, getAxiosErrorMessage } from '@/lib/fetcher';
 import {
   ClockIcon,
@@ -385,7 +385,7 @@ const EventsPage: React.FC = () => {
     }
   };
 
-  const formatEventTime = (eventTime: string) => formatDateTimeFR(eventTime);
+  const formatEventTime = (eventTime: string) => formatPointageDateTimeFR(eventTime);
 
   const getEventTypeLabel = (eventType: string) => {
     const labels: { [key: string]: string } = {

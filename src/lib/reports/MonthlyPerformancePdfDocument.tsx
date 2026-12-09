@@ -12,6 +12,7 @@ import type {
   MonthPerformanceSummary,
   PresenceRulesConfig,
 } from '@/lib/presence/attendance-performance';
+import { describePresenceRules } from '@/lib/presence/presence-rules-config';
 
 /**
  * Pagination naturelle (type Word) via <Page wrap> :
@@ -333,12 +334,7 @@ function ReportIntro({
       </View>
 
       <Text style={styles.note}>
-        Entrée : avant {rules.checkin_valid_from} = Entrée anticipée ; à l’heure{' '}
-        {rules.checkin_valid_from}–{rules.start_work_time}, retard{' '}
-        {rules.late_from}–{rules.late_until}, absent dès {rules.checkin_valid_to}.
-        Sortie : avant {rules.end_work_time} = Sortie anticipée ; fenêtre{' '}
-        {rules.checkout_valid_from}–{rules.checkout_valid_to}. First In & Last
-        Out. Mission = présence.
+        {describePresenceRules(rules)} Première entrée et dernière sortie du jour.
       </Text>
 
       <View style={styles.legendRow}>
