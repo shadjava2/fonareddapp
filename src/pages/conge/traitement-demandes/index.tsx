@@ -1,3 +1,4 @@
+import { openNotificationStream, SharedEventSource } from '@/lib/shared-event-source';
 import { Can } from '@/components/auth/Can';
 import TraitementForm from '@/components/forms/TraitementForm';
 import CongeAppShell from '@/components/layout/CongeAppShell';
@@ -228,9 +229,7 @@ const TraitementDemandesPage: React.FC = () => {
     if (!user?.id) return;
 
     const userId = Number(user.id);
-    const eventSource = new EventSource(
-      `/api/notifications/stream?userId=${userId}`
-    );
+    const eventSource = openNotificationStream();
 
     eventSource.onmessage = (event) => {
       try {
@@ -261,7 +260,7 @@ const TraitementDemandesPage: React.FC = () => {
       console.error('❌ Erreur SSE:', error);
       // Tentative de reconnexion automatique après 3 secondes
       setTimeout(() => {
-        if (eventSource.readyState === EventSource.CLOSED) {
+        if (eventSource.readyState === SharedEventSource.CLOSED) {
           console.log('🔄 Tentative de reconnexion SSE...');
         }
       }, 3000);

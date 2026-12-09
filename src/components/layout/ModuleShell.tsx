@@ -81,6 +81,14 @@ const ModuleShell: React.FC<ModuleShellProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [soundOff, setSoundOff] = useState(false);
+  useEffect(() => {
+    try {
+      setSoundOff(localStorage.getItem('fonaredd_sound_off') === '1');
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const switchRef = useRef<HTMLDivElement>(null);
 
   const pathname = router.pathname;
@@ -420,6 +428,25 @@ const ModuleShell: React.FC<ModuleShellProps> = ({
                   >
                     <UserCircleIcon className="h-5 w-5 text-stone-400" />
                     Mon profil et mot de passe
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const next = !soundOff;
+                      setSoundOff(next);
+                      try {
+                        localStorage.setItem('fonaredd_sound_off', next ? '1' : '0');
+                      } catch {
+                        /* ignore */
+                      }
+                    }}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-ink hover:bg-stone-50"
+                  >
+                    <span className="flex h-5 w-5 items-center justify-center text-stone-400">
+                      {soundOff ? '🔕' : '🔔'}
+                    </span>
+                    {soundOff ? 'Activer le son des notifications' : 'Couper le son des notifications'}
                   </button>
                   <button
                     type="button"

@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -16,7 +18,7 @@ interface NotificationResponse {
   notificationId?: number;
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<NotificationResponse>
 ) {
@@ -111,3 +113,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_ADMIN, P.CONGE_NOTIFICATIONS] });

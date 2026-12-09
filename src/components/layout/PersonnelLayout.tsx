@@ -1,3 +1,5 @@
+import { currentNavItem } from '@/lib/navigation';
+import { useRouter } from 'next/router';
 import { useAuth, usePermissions } from '@/hooks/useAuth';
 import { apiGet } from '@/lib/fetcher';
 import { PERMISSIONS } from '@/lib/rbac';
@@ -28,10 +30,10 @@ const PersonnelLayout: React.FC<PersonnelLayoutProps> = ({
   );
   const { user, loading } = useAuth();
   const { hasAnyPermission } = usePermissions();
-  const allowed = hasAnyPermission([
-    PERMISSIONS.MODULE_PERSONNEL,
-    PERMISSIONS.MODULE_ADMIN,
-  ]);
+  const navPage = currentNavItem(useRouter().pathname);
+  const allowed =
+    hasAnyPermission([PERMISSIONS.MODULE_PERSONNEL, PERMISSIONS.MODULE_ADMIN]) &&
+    (!navPage?.anyOf?.length || hasAnyPermission(navPage.anyOf));
 
   const fetchReaderConfig = useCallback(() => {
     apiGet<{ success: boolean; config?: HikvisionConfig }>(

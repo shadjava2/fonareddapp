@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -8,7 +10,7 @@ interface RolesPermissionsResponse {
   message?: string;
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<RolesPermissionsResponse>
 ) {
@@ -154,3 +156,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { writeAnyOf: [P.ROLE_MANAGE, P.MODULE_ADMIN] });

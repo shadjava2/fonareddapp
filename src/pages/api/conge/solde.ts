@@ -1,7 +1,9 @@
+import { getAuthUser, withApiAuth } from '@/lib/api-auth';
+import { hasAnyPermission, PERMISSIONS as P } from '@/lib/rbac';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -14,7 +16,23 @@ export default async function handler(
 
   try {
     if (req.method === 'GET') {
-      const userId = req.query.userId as string;
+      const me = getAuthUser(req)!;
+      const userId = String(req.query.userId || me.id);
+      // Un agent ne voit que son propre solde ; les gestionnaires voient tous les soldes
+      if (
+        userId !== String(me.id) &&
+        !hasAnyPermission(me, [
+          P.CONGE_MANAGE,
+          P.CONGE_DEMANDES_ALL,
+          P.CONGE_TRAITEMENT_VIEW_ALL,
+          P.CONGE_TRAITEMENT_ACT,
+          P.CONGE_REQUEST_CREATE,
+          P.CONGE_RETURN,
+          P.MODULE_ADMIN,
+        ])
+      ) {
+        return res.status(403).json({ success: false, message: 'Accès refusé' });
+      }
 
       if (!userId) {
         return res.status(400).json({
@@ -194,3 +212,8 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, {
+  // Modifier un solde : réservé aux gestionnaires
+  writeAnyOf: [P.MODULE_ADMIN, P.CONGE_MANAGE, P.CONGE_CONFIG, P.CONGE_CONFIG_EDIT, P.CONGE_RETURN],
+});

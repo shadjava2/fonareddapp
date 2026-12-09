@@ -1,3 +1,4 @@
+import { getAuthUser, withApiAuth } from '@/lib/api-auth';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
@@ -73,7 +74,7 @@ export async function broadcastAll(payload: SSEPayload): Promise<void> {
   }
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -81,8 +82,9 @@ export default async function handler(
     return res.status(405).json({ error: 'Méthode non autorisée' });
   }
 
-  const userIdParam = req.query.userId;
-  const userId = userIdParam ? Number(userIdParam) : null;
+  // Toujours l'utilisateur authentifié : impossible d'écouter les notifications d'un autre
+  const authUser = getAuthUser(req);
+  const userId = authUser ? Number(authUser.id) : null;
 
   if (!userId) {
     return res.status(400).json({ error: 'userId requis' });
@@ -206,3 +208,5 @@ export default async function handler(
       res.end();
     });
 }
+
+export default withApiAuth(handler, {});

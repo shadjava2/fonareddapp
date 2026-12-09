@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { HikvisionDigestService } from '@/lib/hikvision-digest';
 import { prisma } from '@/lib/prisma';
 import { NextApiRequest, NextApiResponse } from 'next';
@@ -12,7 +14,7 @@ interface HikvisionDeviceInfo {
   users_count: number;
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -172,3 +174,5 @@ async function stopAutomaticSync(): Promise<void> {
 
   console.log('✅ Synchronisation automatique arrêtée');
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.MODULE_PERSONNEL, P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

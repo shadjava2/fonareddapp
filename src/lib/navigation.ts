@@ -143,7 +143,7 @@ export const MODULE_DEFS: ModuleDef[] = [
             label: 'Saisie manuelle',
             href: '/conge/saisie-manuelle',
             icon: DocumentPlusIcon,
-            anyOf: [P.CONGE_REQUEST, P.CONGE_TRAITEMENT, P.MODULE_ADMIN],
+            anyOf: [P.CONGE_MANAGE, P.CONGE_TRAITEMENT, P.CONGE_TRAITEMENT_ACT, P.MODULE_ADMIN],
             keywords: 'maladie exceptionnel encoder',
           },
         ],

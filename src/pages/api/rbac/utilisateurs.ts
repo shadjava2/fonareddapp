@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { createPaginatedResponse, getPaginationParams } from '@/lib/pagination';
 import { prisma } from '@/lib/prisma';
@@ -10,7 +12,7 @@ interface UtilisateursResponse {
   message?: string;
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<UtilisateursResponse>
 ) {
@@ -201,3 +203,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { writeAnyOf: [P.USER_MANAGE, P.MODULE_ADMIN] });

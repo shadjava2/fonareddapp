@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import {
   computePerformanceReports,
   listEmployeesForPerformance,
@@ -40,7 +42,7 @@ function resolvePeriod(query: NextApiRequest['query']): {
   return monthBounds(now.getUTCFullYear(), now.getUTCMonth() + 1);
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -117,3 +119,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.MODULE_PERSONNEL, P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

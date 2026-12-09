@@ -1,3 +1,5 @@
+import { getAuthUser, withApiAuth } from '@/lib/api-auth';
+import { hasAnyPermission, PERMISSIONS } from '@/lib/rbac';
 import { getTokenFromRequest, getUserFromToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -13,7 +15,7 @@ interface NotificationResponse {
 /**
  * Créer une nouvelle notification
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse<NotificationResponse>
 ) {
@@ -42,6 +44,15 @@ export default async function handler(
         type_notification = 'TRAITEMENT',
         adresse_destinataire,
       } = req.body || {};
+
+      const me = getAuthUser(req)!;
+      if (
+        userId &&
+        String(userId) !== String(me.id) &&
+        !hasAnyPermission(me, [PERMISSIONS.MODULE_ADMIN, PERMISSIONS.CONGE_NOTIFICATIONS])
+      ) {
+        return res.status(403).json({ success: false, message: 'Accès refusé' });
+      }
 
       if (!userId) {
         return res.status(400).json({
@@ -103,7 +114,8 @@ export default async function handler(
 
     if (req.method === 'PATCH') {
       // Marquer une notification comme lue
-      const { id, userId } = req.body || {};
+      const { id } = req.body || {};
+      const userId = String(getAuthUser(req)!.id);
 
       if (!id || !userId) {
         return res.status(400).json({
@@ -115,6 +127,11 @@ export default async function handler(
       // Vérifier l'authentification
       const token = getTokenFromRequest(req);
       const currentUser = token ? await getUserFromToken(token) : null;
+
+      const owned = await model.findUnique({ where: { id: BigInt(id) } });
+      if (!owned || String(owned.fkUtilisateur) !== userId) {
+        return res.status(403).json({ success: false, message: 'Accès refusé' });
+      }
 
       const notif = await model.update({
         where: { id: BigInt(id) },
@@ -144,7 +161,8 @@ export default async function handler(
 
     if (req.method === 'PUT') {
       // Marquer une notification comme lue (méthode PUT comme demandé)
-      const { id, userId } = req.body || {};
+      const { id } = req.body || {};
+      const userId = String(getAuthUser(req)!.id);
 
       if (!id || !userId) {
         return res.status(400).json({
@@ -204,8 +222,7 @@ export default async function handler(
 
     if (req.method === 'GET') {
       // Récupérer les notifications non lues pour un utilisateur
-      const userIdParam = req.query.userId;
-      const userId = userIdParam ? Number(userIdParam) : null;
+      const userId = Number(getAuthUser(req)!.id);
 
       if (!userId) {
         return res.status(400).json({
@@ -252,3 +269,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, {});

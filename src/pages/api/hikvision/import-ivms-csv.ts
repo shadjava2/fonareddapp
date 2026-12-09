@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { importIvmsOriginalRecordsCsv } from '@/lib/hikvision/ivms-csv-import';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
@@ -16,7 +18,7 @@ export const config = {
  * - stream=true → NDJSON (progression ligne à ligne)
  * - sinon → JSON final
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -88,3 +90,5 @@ export default async function handler(
     return res.status(500).json({ ok: false, error: message });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.MODULE_PERSONNEL, P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

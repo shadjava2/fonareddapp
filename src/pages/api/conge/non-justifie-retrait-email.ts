@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import {
   createMailTransport,
   getMailFrom,
@@ -20,7 +22,7 @@ function safeFilenameSegment(s: string): string {
   return s.replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(0, 64) || 'agent';
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -148,3 +150,5 @@ function escapeHtml(s: string): string {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 }
+
+export default withApiAuth(handler, { anyOf: [P.CONGE_NON_JUSTIFIE, P.CONGE_MANAGE, P.MODULE_ADMIN] });

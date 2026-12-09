@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import {
   DEFAULT_PRESENCE_RULES,
   ensurePresenceRulesRow,
@@ -32,7 +34,7 @@ function parseIntField(value: unknown, fallback: number, min = 0, max = 1000): n
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -215,3 +217,5 @@ export default async function handler(
     message: 'Méthode non autorisée',
   });
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_PERSONNEL, P.PRESENCE_VIEW, P.PRESENCE_MANAGE, P.MODULE_ADMIN], writeAnyOf: [P.MODULE_PERSONNEL, P.PRESENCE_MANAGE, P.MODULE_ADMIN] });

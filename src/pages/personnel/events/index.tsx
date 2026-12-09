@@ -41,6 +41,7 @@ type ManualDayEvent = {
   time: string;
   custom_status: string;
   event_time: string;
+  direction?: string | null;
 };
 
 function isManualEventRow(event: Event): boolean {
@@ -946,6 +947,22 @@ const EventsPage: React.FC = () => {
                               {ev.custom_status}
                             </span>
                           </span>
+                          <span className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              // Modifier : reprendre l'heure dans le formulaire (l'enregistrement remplace l'existant)
+                              const isOut =
+                                /out|sortie|d[ée]part/i.test(
+                                  `${ev.direction || ''} ${ev.custom_status || ''}`
+                                );
+                              if (isOut) setManualDepart(ev.time);
+                              else setManualArrivee(ev.time);
+                            }}
+                            className="inline-flex items-center rounded border border-emerald-200 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                          >
+                            Modifier
+                          </button>
                           <button
                             type="button"
                             disabled={manualDeletingId === ev.id}
@@ -955,6 +972,7 @@ const EventsPage: React.FC = () => {
                             <TrashIcon className="mr-1 h-3 w-3" />
                             {manualDeletingId === ev.id ? '…' : 'Supprimer'}
                           </button>
+                          </span>
                         </li>
                       ))}
                     </ul>

@@ -1,3 +1,5 @@
+import { withApiAuth } from '@/lib/api-auth';
+import { PERMISSIONS as P } from '@/lib/rbac';
 import { sendEmail } from '@/lib/email';
 import { prisma } from '@/lib/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -9,7 +11,7 @@ const MAX_RETRY_ATTEMPTS = 5;
  * Gère les retries avec maximum 5 tentatives
  * Appelé périodiquement pour réessayer l'envoi des emails
  */
-export default async function handler(
+async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
@@ -183,3 +185,5 @@ export default async function handler(
     });
   }
 }
+
+export default withApiAuth(handler, { anyOf: [P.MODULE_ADMIN, P.CONGE_NOTIFICATIONS], allowCron: true });

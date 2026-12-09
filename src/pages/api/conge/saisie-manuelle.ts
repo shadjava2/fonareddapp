@@ -24,6 +24,42 @@ export default async function handler(
     ]);
     if (!authUser) return;
 
+    // Liste des saisies récentes (pour Modifier / Supprimer)
+    if (String(req.query.list || '') === '1') {
+      const rows = await prisma.congedemande.findMany({
+        where: { section: { startsWith: 'Saisie manuelle' } },
+        orderBy: { id: 'desc' },
+        take: 100,
+      });
+      const typeIds = Array.from(new Set(rows.map((r) => r.fkTypeConge).filter(Boolean))) as bigint[];
+      const typesMap = new Map(
+        (
+          await prisma.congetypes.findMany({
+            where: { id: { in: typeIds } },
+            select: { id: true, nom: true },
+          })
+        ).map((t) => [String(t.id), t.nom])
+      );
+      return res.status(200).json({
+        success: true,
+        saisies: rows.map((r) => ({
+          id: String(r.id),
+          utilisateurId: r.usercreateid != null ? String(r.usercreateid) : '',
+          demandeur: r.demandeur,
+          fkTypeConge: r.fkTypeConge != null ? String(r.fkTypeConge) : '',
+          type: r.fkTypeConge != null ? typesMap.get(String(r.fkTypeConge)) || '' : '',
+          du: r.du ? r.du.toISOString().slice(0, 10) : '',
+          au: r.au ? r.au.toISOString().slice(0, 10) : '',
+          nbrjour: r.nbrjour,
+          sansPoints: r.section !== 'Saisie manuelle',
+          commentaire: String(r.remiseetreprise || '')
+            .replace(/^Saisie manuelle[^.]*\.(\s*)?/, '')
+            .trim(),
+          datecreate: r.datecreate,
+        })),
+      });
+    }
+
     try {
       const [types, users] = await Promise.all([
         prisma.congetypes.findMany({
@@ -66,17 +102,65 @@ export default async function handler(
     }
   }
 
-  if (req.method !== 'POST') {
+  if (!['POST', 'PUT', 'DELETE'].includes(req.method || '')) {
     return res.status(405).json({ success: false, message: 'Méthode non autorisée' });
   }
 
+  // Saisir un congé déjà validé (et débiter un solde) est un acte de gestion :
+  // réservé aux gestionnaires / validateurs, pas à tout demandeur.
   const authUser = await requireApiPermissions(req, res, [
-    PERMISSIONS.CONGE_REQUEST,
+    PERMISSIONS.CONGE_MANAGE,
     PERMISSIONS.CONGE_TRAITEMENT,
-    PERMISSIONS.MODULE_CONGE,
+    PERMISSIONS.CONGE_TRAITEMENT_ACT,
     PERMISSIONS.MODULE_ADMIN,
   ]);
   if (!authUser) return;
+
+  const editId = req.query.id ? BigInt(String(req.query.id)) : null;
+  const existing =
+    editId != null
+      ? await prisma.congedemande.findUnique({ where: { id: editId } })
+      : null;
+  if (req.method !== 'POST') {
+    if (!existing || !String(existing.section || '').startsWith('Saisie manuelle')) {
+      return res.status(404).json({ success: false, message: 'Saisie manuelle introuvable' });
+    }
+  }
+
+  /** Rend au solde les jours débités par une saisie « avec points ». */
+  const restoreDebit = async (tx: any, d: NonNullable<typeof existing>) => {
+    if (d.section !== 'Saisie manuelle' || !d.usercreateid) return;
+    const jours = Number(d.nbrjour) || 0;
+    if (jours <= 0) return;
+    const solde = await tx.congesolde.findFirst({
+      where: { fkUtilisateur: d.usercreateid },
+      orderBy: { datecreate: 'desc' },
+    });
+    if (!solde) return;
+    await tx.congesolde.update({
+      where: { id: solde.id },
+      data: {
+        solde: Math.round(((Number(solde.solde) || 0) + jours) * 1000) / 1000,
+        soldeConsomme: Math.max(
+          0,
+          Math.round(((Number(solde.soldeConsomme) || 0) - jours) * 1000) / 1000
+        ),
+        userupdateid: BigInt(authUser.id),
+      },
+    });
+  };
+
+  if (req.method === 'DELETE') {
+    await prisma.$transaction(async (tx) => {
+      await restoreDebit(tx, existing!);
+      await tx.congetraitements.deleteMany({ where: { fkDemande: existing!.id } });
+      await tx.congedemande.delete({ where: { id: existing!.id } });
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Saisie supprimée, solde rétabli.',
+    });
+  }
 
   try {
     const {
@@ -88,7 +172,10 @@ export default async function handler(
       sansPoints,
     } = req.body || {};
 
-    const uidRaw = String(utilisateurId || '').trim();
+    const uidRaw =
+      req.method === 'PUT'
+        ? String(existing?.usercreateid ?? '')
+        : String(utilisateurId || '').trim();
     const typeRaw = String(fkTypeConge || '').trim();
     const duStr = String(du || '').trim().slice(0, 10);
     const auStr = String(au || '').trim().slice(0, 10);
@@ -182,6 +269,8 @@ export default async function handler(
         : null;
 
     const created = await prisma.$transaction(async (tx) => {
+      // Modification : on rend d'abord l'ancien débit, puis on applique le nouveau
+      if (req.method === 'PUT' && existing) await restoreDebit(tx, existing);
       const solde = await tx.congesolde.findFirst({
         where: { fkUtilisateur: uid },
         orderBy: { datecreate: 'desc' },
@@ -229,8 +318,7 @@ export default async function handler(
         ? 'Saisie manuelle (sans points)'
         : 'Saisie manuelle';
 
-      const demande = await tx.congedemande.create({
-        data: {
+      const demandeData = {
           du: new Date(`${duStr}T00:00:00.000Z`),
           au: new Date(`${auStr}T00:00:00.000Z`),
           statut: 'APPROUVEE',
@@ -244,8 +332,14 @@ export default async function handler(
           fkSoldes: String(solde.id),
           usercreateid: uid,
           userupdateid: BigInt(authUser.id),
-        },
-      });
+      };
+      const demande =
+        req.method === 'PUT' && existing
+          ? await tx.congedemande.update({
+              where: { id: existing.id },
+              data: demandeData as any,
+            })
+          : await tx.congedemande.create({ data: demandeData as any });
 
       await tx.congetraitements.deleteMany({
         where: { fkDemande: demande.id },
@@ -258,9 +352,9 @@ export default async function handler(
       ? `Congé exceptionnel enregistré pour ${displayName} (${jours} j. ouvrés) — sans débit du solde. Solde inchangé : ${created.nouveauSolde}.`
       : `Congé enregistré pour ${displayName} (${jours} j.). Solde restant : ${created.nouveauSolde}.`;
 
-    return res.status(201).json({
+    return res.status(req.method === 'PUT' ? 200 : 201).json({
       success: true,
-      message: msg,
+      message: req.method === 'PUT' ? `Saisie modifiée. ${msg}` : msg,
       demandeId: created.demande.id.toString(),
       soldeRestant: created.nouveauSolde,
       sansPoints: created.sansPoints,
