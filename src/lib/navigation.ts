@@ -21,6 +21,7 @@ import {
   ChartBarIcon,
   ClipboardDocumentCheckIcon,
   ClockIcon,
+  CpuChipIcon,
   CloudArrowUpIcon,
   Cog6ToothIcon,
   DocumentPlusIcon,
@@ -295,6 +296,12 @@ export const MODULE_DEFS: ModuleDef[] = [
             href: '/personnel/config',
             icon: Cog6ToothIcon,
             keywords: 'horaires ip lecteur',
+          },
+          {
+            label: 'État du lecteur',
+            href: '/personnel/appareil',
+            icon: CpuChipIcon,
+            keywords: 'capacité appareil hikvision',
           },
           {
             label: 'Diagnostic',

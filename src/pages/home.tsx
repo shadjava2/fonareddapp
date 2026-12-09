@@ -1,7 +1,7 @@
 import ForcePasswordModal from '@/components/auth/ForcePasswordModal';
 import AppShell from '@/components/layout/AppShell';
 import { useAuth, usePermissions } from '@/hooks/useAuth';
-import { visibleGroups, visibleModules, type ModuleKey } from '@/lib/navigation';
+import { visibleModules } from '@/lib/navigation';
 import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { formatDateTimeFR } from '@/lib/formatDate';
@@ -9,23 +9,6 @@ import { apiGet } from '@/lib/fetcher';
 import type { LoginHistoryEntry } from '@/lib/login-history-types';
 import { useRouter } from 'next/router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-
-/** Raccourcis proposés sur l'accueil, par module (filtrés selon les droits) */
-const QUICK: Partial<Record<ModuleKey, string[]>> = {
-  conge: [
-    '/conge/demandes-conge',
-    '/conge/traitement-demandes',
-    '/conge/retour-conge',
-    '/conge/repertoire-personnel',
-  ],
-  personnel: [
-    '/personnel/events',
-    '/personnel/presence-monitoring',
-    '/personnel/hikvision-ingest',
-    '/personnel/reports',
-  ],
-  admin: ['/admin/users', '/admin/roles-permissions', '/admin/services'],
-};
 
 const HomePage: React.FC = () => {
   const { user } = useAuth();
@@ -90,13 +73,12 @@ const HomePage: React.FC = () => {
               {firstName ? `, ${firstName}` : ''}
             </h1>
             <p className="mt-1 text-sm text-stone-600">
-              {user?.roleNom?.trim() || 'Aucun rôle attribué'}. Dernière
-              connexion : {lastLoginLabel}
+              Choisissez un module. Dernière connexion : {lastLoginLabel}
             </p>
           </div>
           <p className="hidden text-xs text-stone-500 sm:block">
-            Astuce : <kbd className="rounded bg-white px-1.5 py-0.5 ring-1 ring-stone-200">Ctrl K</kbd>{' '}
-            pour ouvrir n’importe quelle page
+            <kbd className="rounded bg-white px-1.5 py-0.5 ring-1 ring-stone-200">Ctrl K</kbd>{' '}
+            ouvre directement n’importe quelle page
           </p>
         </header>
 
@@ -106,54 +88,28 @@ const HomePage: React.FC = () => {
             administrateur de vous attribuer un rôle.
           </div>
         ) : (
-          <section aria-label="Modules" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <section aria-label="Choisir un module" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {modules.map((m) => {
               const Icon = m.icon;
-              const shortcuts = visibleGroups(m, hasAnyPermission)
-                .flatMap((g) => g.items)
-                .filter((i) => QUICK[m.key]?.includes(i.href))
-                .slice(0, 4);
               return (
-                <article
+                <Link
                   key={m.key}
-                  className="flex flex-col rounded-xl border border-stone-200 bg-white"
+                  href={m.href}
+                  className="group flex flex-col rounded-xl border border-stone-200 bg-white p-6 transition-colors hover:border-canopy-700 focus-visible:border-canopy-700"
                 >
-                  <Link
-                    href={m.href}
-                    className="group flex items-start gap-4 rounded-t-xl p-5 hover:bg-leaf-50"
-                  >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-canopy-900 text-leaf-300">
-                      <Icon className="h-6 w-6" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-lg font-semibold text-ink group-hover:text-canopy-800">
-                        {m.label}
-                      </span>
-                      <span className="mt-0.5 block text-sm text-stone-600">
-                        {m.description}
-                      </span>
-                    </span>
-                  </Link>
-                  {shortcuts.length > 0 && (
-                    <ul className="mt-auto divide-y divide-stone-100 border-t border-stone-100">
-                      {shortcuts.map((s) => {
-                        const SIcon = s.icon;
-                        return (
-                          <li key={s.href}>
-                            <Link
-                              href={s.href}
-                              className="flex items-center gap-3 px-5 py-3 text-sm text-stone-700 hover:bg-stone-50 hover:text-ink"
-                            >
-                              <SIcon className="h-5 w-5 shrink-0 text-stone-400" />
-                              <span className="flex-1">{s.label}</span>
-                              <ChevronRightIcon className="h-4 w-4 text-stone-300" />
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </article>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-canopy-900 text-leaf-300">
+                    <Icon className="h-6 w-6" />
+                  </span>
+                  <span className="mt-5 text-lg font-semibold text-ink">
+                    {m.label}
+                  </span>
+                  <span className="mt-1 text-sm text-stone-600">
+                    {m.description}
+                  </span>
+                  <span className="mt-auto pt-6 text-sm font-medium text-canopy-700 group-hover:text-canopy-900">
+                    Ouvrir le module
+                  </span>
+                </Link>
               );
             })}
           </section>
