@@ -58,7 +58,7 @@ const Dialog: React.FC<DialogProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+      <div className="flex min-h-[100dvh] items-end justify-center text-center sm:block sm:p-0">
         {/* Overlay */}
         <div
           className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75"
@@ -70,7 +70,7 @@ const Dialog: React.FC<DialogProps> = ({
         <div
           ref={dialogRef}
           className={cn(
-            'inline-block w-full p-6 my-8 text-left align-middle transition-all transform bg-white rounded-lg shadow-xl',
+            'inline-block w-full max-h-[95dvh] overflow-y-auto p-5 sm:p-6 sm:my-8 text-left align-middle transition-all transform bg-white rounded-t-2xl sm:rounded-xl shadow-xl',
             sizes[size],
             className
           )}

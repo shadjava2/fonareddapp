@@ -63,14 +63,14 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
       {/* Modal avec animation scale + fade */}
       <div
         className={cn(
-          'fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4',
+          'fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4',
           className
         )}
         onClick={(e) => e.stopPropagation()}
       >
         <div
           className={cn(
-            'bg-white rounded-lg shadow-xl w-full transform transition-all duration-300',
+            'flex max-h-[95dvh] w-full transform flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl transition-all duration-300 sm:max-h-[90dvh] sm:rounded-xl',
             sizeClasses[size],
             isAnimating
               ? 'opacity-100 scale-100 translate-y-0'
@@ -79,12 +79,14 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
         >
           {/* Header */}
           {title && (
-            <div className="px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-indigo-50 to-purple-50">
+            <div className="shrink-0 border-b border-stone-200 px-4 py-3 sm:px-6 sm:py-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
                 <button
+                  type="button"
                   onClick={onClose}
-                  className="text-gray-400 hover:text-gray-500 transition-colors p-1 rounded-full hover:bg-gray-100"
+                  aria-label="Fermer"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-600"
                 >
                   <svg
                     className="h-6 w-6"
@@ -107,7 +109,10 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
           {/* Content avec loader */}
           <FormLoader loading={loading} text="Traitement en cours...">
             <div
-              className={cn('p-6', loading && 'opacity-50 pointer-events-none')}
+              className={cn(
+                'min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6',
+                loading && 'opacity-50 pointer-events-none'
+              )}
             >
               {children}
             </div>
@@ -156,19 +161,19 @@ export const FormModalWrapper: React.FC<FormModalWrapperProps> = ({
         {children}
 
         {/* Footer avec boutons */}
-        <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col-reverse gap-2 border-t border-stone-200 bg-white px-4 py-3 sm:static sm:mx-0 sm:mb-0 sm:flex-row sm:justify-end sm:gap-3 sm:px-0 sm:pb-0 sm:pt-4">
           <button
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+            className="px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-leaf-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
           >
             {cancelLabel}
           </button>
           <button
             type="submit"
             disabled={loading}
-            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 border border-transparent rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center"
+            className="flex items-center justify-center rounded-lg border border-transparent bg-canopy-900 px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-canopy-800 focus:outline-none focus:ring-2 focus:ring-leaf-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <>

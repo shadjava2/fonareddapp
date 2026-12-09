@@ -1,15 +1,35 @@
 import ForcePasswordModal from '@/components/auth/ForcePasswordModal';
 import AppShell from '@/components/layout/AppShell';
-import ModuleGrid from '@/components/layout/ModuleGrid';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth, usePermissions } from '@/hooks/useAuth';
+import { visibleGroups, visibleModules, type ModuleKey } from '@/lib/navigation';
+import { ChevronRightIcon } from '@heroicons/react/24/outline';
+import Link from 'next/link';
 import { formatDateTimeFR } from '@/lib/formatDate';
 import { apiGet } from '@/lib/fetcher';
 import type { LoginHistoryEntry } from '@/lib/login-history-types';
 import { useRouter } from 'next/router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+/** Raccourcis proposés sur l'accueil, par module (filtrés selon les droits) */
+const QUICK: Partial<Record<ModuleKey, string[]>> = {
+  conge: [
+    '/conge/demandes-conge',
+    '/conge/traitement-demandes',
+    '/conge/retour-conge',
+    '/conge/repertoire-personnel',
+  ],
+  personnel: [
+    '/personnel/events',
+    '/personnel/presence-monitoring',
+    '/personnel/hikvision-ingest',
+    '/personnel/reports',
+  ],
+  admin: ['/admin/users', '/admin/roles-permissions', '/admin/services'],
+};
+
 const HomePage: React.FC = () => {
   const { user } = useAuth();
+  const { hasAnyPermission } = usePermissions();
   const router = useRouter();
   const [loginHistory, setLoginHistory] = useState<LoginHistoryEntry[] | null>(
     null
@@ -54,212 +74,139 @@ const HomePage: React.FC = () => {
     console.error('Erreur lors de la configuration du mot de passe:', message);
   };
 
+  const modules = visibleModules(hasAnyPermission);
+  const firstName =
+    user?.prenom?.trim() || user?.nom?.trim() || user?.username || '';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir';
+
   return (
     <AppShell>
-      <div className="space-y-8">
-        {/* En-tête de bienvenue */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Bienvenue,{' '}
-                {user?.nom || user?.prenom || user?.username || 'Utilisateur'} !
-              </h1>
-              <p className="text-gray-600 mt-1">
-                Tableau de bord de l'application Fonaredd
-              </p>
-            </div>
-            <div className="text-right">
-              <div className="text-sm text-gray-500">Dernière connexion</div>
-              <div className="text-sm font-medium text-gray-900">
-                {lastLoginLabel}
-              </div>
-            </div>
+      <div className="mx-auto max-w-5xl space-y-8">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              {greeting}
+              {firstName ? `, ${firstName}` : ''}
+            </h1>
+            <p className="mt-1 text-sm text-stone-600">
+              {user?.roleNom?.trim() || 'Aucun rôle attribué'}. Dernière
+              connexion : {lastLoginLabel}
+            </p>
           </div>
-        </div>
+          <p className="hidden text-xs text-stone-500 sm:block">
+            Astuce : <kbd className="rounded bg-white px-1.5 py-0.5 ring-1 ring-stone-200">Ctrl K</kbd>{' '}
+            pour ouvrir n’importe quelle page
+          </p>
+        </header>
 
-        {/* Cartes d’accès rapide en premier */}
-        <ModuleGrid user={user} />
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="bg-white overflow-hidden shadow rounded-lg">
-            <div className="p-5">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-primary-500 rounded-md flex items-center justify-center">
-                    <span className="text-white text-sm font-bold">U</span>
-                  </div>
-                </div>
-                <div className="ml-5 w-0 flex-1">
-                  <dl>
-                    <dt className="text-sm font-medium text-gray-500 truncate">
-                      Utilisateur
-                    </dt>
-                    <dd className="text-lg font-medium text-gray-900">
-                      {user?.username || 'N/A'}
-                    </dd>
-                  </dl>
-                </div>
-              </div>
-            </div>
+        {modules.length === 0 ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+            Votre compte n’a encore accès à aucun module. Demandez à un
+            administrateur de vous attribuer un rôle.
           </div>
+        ) : (
+          <section aria-label="Modules" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {modules.map((m) => {
+              const Icon = m.icon;
+              const shortcuts = visibleGroups(m, hasAnyPermission)
+                .flatMap((g) => g.items)
+                .filter((i) => QUICK[m.key]?.includes(i.href))
+                .slice(0, 4);
+              return (
+                <article
+                  key={m.key}
+                  className="flex flex-col rounded-xl border border-stone-200 bg-white"
+                >
+                  <Link
+                    href={m.href}
+                    className="group flex items-start gap-4 rounded-t-xl p-5 hover:bg-leaf-50"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-canopy-900 text-leaf-300">
+                      <Icon className="h-6 w-6" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-lg font-semibold text-ink group-hover:text-canopy-800">
+                        {m.label}
+                      </span>
+                      <span className="mt-0.5 block text-sm text-stone-600">
+                        {m.description}
+                      </span>
+                    </span>
+                  </Link>
+                  {shortcuts.length > 0 && (
+                    <ul className="mt-auto divide-y divide-stone-100 border-t border-stone-100">
+                      {shortcuts.map((s) => {
+                        const SIcon = s.icon;
+                        return (
+                          <li key={s.href}>
+                            <Link
+                              href={s.href}
+                              className="flex items-center gap-3 px-5 py-3 text-sm text-stone-700 hover:bg-stone-50 hover:text-ink"
+                            >
+                              <SIcon className="h-5 w-5 shrink-0 text-stone-400" />
+                              <span className="flex-1">{s.label}</span>
+                              <ChevronRightIcon className="h-4 w-4 text-stone-300" />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </article>
+              );
+            })}
+          </section>
+        )}
 
-          <div className="bg-white overflow-hidden shadow rounded-lg">
-            <div className="p-5">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
-                    <span className="text-white text-sm font-bold">R</span>
-                  </div>
-                </div>
-                <div className="ml-5 w-0 flex-1">
-                  <dl>
-                    <dt className="text-sm font-medium text-gray-500 truncate">
-                      Rôle
-                    </dt>
-                    <dd className="text-lg font-medium text-gray-900 truncate" title={user?.roleNom || undefined}>
-                      {user?.roleNom?.trim()
-                        ? user.roleNom
-                        : 'Sans rôle assigné'}
-                    </dd>
-                  </dl>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white overflow-hidden shadow rounded-lg">
-            <div className="p-5">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
-                    <span className="text-white text-sm font-bold">P</span>
-                  </div>
-                </div>
-                <div className="ml-5 w-0 flex-1">
-                  <dl>
-                    <dt className="text-sm font-medium text-gray-500 truncate">
-                      Permissions
-                    </dt>
-                    <dd className="text-lg font-medium text-gray-900">
-                      {(user?.permissions || []).length}
-                    </dd>
-                  </dl>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white overflow-hidden shadow rounded-lg">
-            <div className="p-5">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-yellow-500 rounded-md flex items-center justify-center">
-                    <span className="text-white text-sm font-bold">S</span>
-                  </div>
-                </div>
-                <div className="ml-5 w-0 flex-1">
-                  <dl>
-                    <dt className="text-sm font-medium text-gray-500 truncate">
-                      Services
-                    </dt>
-                    <dd className="text-lg font-medium text-gray-900">
-                      {(user?.services || []).length}
-                    </dd>
-                  </dl>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Historique de connexion en bas — ne bloque pas l’accès aux modules */}
-        <div className="bg-white rounded-lg shadow overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">
-                Historique de connexion
-              </h2>
-              <p className="text-sm text-gray-600 mt-0.5">
-                Vérifiez que seules vos connexions apparaissent ici. À chaque
-                connexion, un e-mail de détection peut être envoyé sur votre
-                adresse enregistrée si le serveur mail est configuré.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadLoginHistory()}
-              className="shrink-0 text-sm font-medium text-primary-600 hover:text-primary-800"
-            >
-              Actualiser
-            </button>
-          </div>
-          {historyError && (
-            <div className="px-6 py-3 bg-amber-50 text-amber-900 text-sm border-b border-amber-100">
-              {historyError}{' '}
-              <span className="text-amber-800">
-                (exécutez la migration Prisma <code className="text-xs">connexion_historique</code>{' '}
-                si la table est absente.)
+        <details className="group rounded-xl border border-stone-200 bg-white">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
+            <span>
+              <span className="block font-medium text-ink">
+                Mes dernières connexions
               </span>
+              <span className="block text-sm text-stone-600">
+                Une connexion inconnue ? Changez votre mot de passe depuis votre
+                profil et prévenez un administrateur.
+              </span>
+            </span>
+            <ChevronRightIcon className="h-5 w-5 shrink-0 text-stone-400 transition-transform group-open:rotate-90" />
+          </summary>
+          {historyError && (
+            <div className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+              {historyError}
             </div>
           )}
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
+          <div className="overflow-x-auto border-t border-stone-100">
+            <table className="min-w-full text-sm">
+              <thead className="bg-stone-50 text-left text-xs text-stone-500">
                 <tr>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Date et heure
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Adresse IP
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Navigateur / appareil
-                  </th>
+                  <th scope="col" className="px-5 py-2.5 font-medium">Date et heure</th>
+                  <th scope="col" className="px-5 py-2.5 font-medium">Adresse IP</th>
+                  <th scope="col" className="px-5 py-2.5 font-medium">Navigateur / appareil</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
+              <tbody className="divide-y divide-stone-100">
                 {loginHistory === null ? (
                   <tr>
-                    <td
-                      colSpan={3}
-                      className="px-6 py-8 text-center text-gray-500 text-sm"
-                    >
+                    <td colSpan={3} className="px-5 py-6 text-center text-stone-500">
                       Chargement…
                     </td>
                   </tr>
                 ) : loginHistory.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={3}
-                      className="px-6 py-8 text-center text-gray-500 text-sm"
-                    >
-                      Aucune connexion enregistrée pour le moment. Après votre
-                      prochaine connexion, les entrées apparaîtront ici.
+                    <td colSpan={3} className="px-5 py-6 text-center text-stone-500">
+                      Aucune connexion enregistrée pour le moment.
                     </td>
                   </tr>
                 ) : (
                   loginHistory.map((row) => (
-                    <tr key={row.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-3 whitespace-nowrap text-sm text-gray-900">
+                    <tr key={row.id}>
+                      <td className="whitespace-nowrap px-5 py-2.5 text-ink">
                         {formatDateTimeFR(row.datecreate)}
                       </td>
-                      <td className="px-6 py-3 text-sm text-gray-700 font-mono">
-                        {row.ipAddress || '—'}
-                      </td>
-                      <td
-                        className="px-6 py-3 text-sm text-gray-600 max-w-md truncate"
-                        title={row.userAgent || ''}
-                      >
+                      <td className="px-5 py-2.5 text-stone-700">{row.ipAddress || '—'}</td>
+                      <td className="max-w-md truncate px-5 py-2.5 text-stone-600" title={row.userAgent || ''}>
                         {row.userAgent || '—'}
                       </td>
                     </tr>
@@ -268,14 +215,7 @@ const HomePage: React.FC = () => {
               </tbody>
             </table>
           </div>
-          <div className="px-6 py-4 bg-green-50 border-t border-green-100">
-            <p className="text-sm text-green-900">
-              <strong className="font-semibold">Sécurité :</strong> si vous ne
-              reconnaissez pas une connexion, changez immédiatement votre mot de
-              passe et signalez-le à votre administrateur.
-            </p>
-          </div>
-        </div>
+        </details>
       </div>
 
       {/* Modal pour forcer le changement de mot de passe */}

@@ -77,11 +77,51 @@
 
 @layer base {
   html {
-    font-family: 'Inter', system-ui, sans-serif;
+    @apply font-sans antialiased;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    @apply bg-gray-50 text-gray-900;
+    @apply bg-mineral text-ink;
+  }
+
+  /* Chiffres alignés dans les tableaux et les compteurs */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Focus clavier visible partout, discret à la souris */
+  :focus-visible {
+    outline: 2px solid #3f8f66;
+    outline-offset: 2px;
+  }
+
+  /* Téléphone : champs à 16px pour éviter le zoom automatique d'iOS,
+     zones tactiles d'au moins 44px pour les boutons */
+  @media (max-width: 639px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+  @media (pointer: coarse) {
+    button:not([role='switch']):not(.no-touch-size) {
+      min-height: 40px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 
   /* Mode sombre */

@@ -3,7 +3,7 @@ import { useToast } from '@/hooks/useToast';
 import { apiPost, getAxiosErrorMessage } from '@/lib/fetcher';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 const IndexPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -30,6 +30,12 @@ const IndexPage: React.FC = () => {
   const { user, setUser } = useAuth();
   const { showToast } = useToast();
 
+  // Déjà connecté : aller directement à l'accueil ; précharger l'accueil sinon
+  useEffect(() => {
+    if (user) void router.replace('/home');
+    else void router.prefetch('/home');
+  }, [user, router]);
+
   const validateForm = () => {
     const newErrors: {
       username?: string;
@@ -38,17 +44,10 @@ const IndexPage: React.FC = () => {
     } = {};
 
     if (!username.trim()) {
-      newErrors.username = "Le nom d'utilisateur est requis";
-    } else if (username.trim().length < 3) {
-      newErrors.username =
-        "Le nom d'utilisateur doit contenir au moins 3 caractères";
+      newErrors.username = "Saisissez votre nom d'utilisateur.";
     }
-
     if (!password) {
-      newErrors.password = 'Le mot de passe est requis';
-    } else if (password.length < 8) {
-      newErrors.password =
-        'Le mot de passe doit contenir au moins 8 caractères';
+      newErrors.password = 'Saisissez votre mot de passe.';
     }
 
     setErrors(newErrors);
@@ -63,14 +62,7 @@ const IndexPage: React.FC = () => {
     e.preventDefault();
     clearErrors();
 
-    if (!validateForm()) {
-      showToast({
-        type: 'error',
-        title: 'Formulaire invalide',
-        message: 'Veuillez corriger les erreurs dans le formulaire',
-      });
-      return;
-    }
+    if (!validateForm()) return;
 
     setLoading(true);
     try {
@@ -96,22 +88,11 @@ const IndexPage: React.FC = () => {
             : [],
         });
 
-        showToast({
-          type: 'success',
-          title: 'Connexion réussie',
-          message: 'Bienvenue dans votre espace Fonaredd',
-        });
-
-        // Rediriger vers la page d'accueil
-        router.push('/home');
+        // Remplace l'entrée d'historique : « Retour » ne ramène pas au formulaire
+        void router.replace('/home');
       } else {
         const errorMessage = response.message || 'Identifiants incorrects';
         setErrors({ general: errorMessage });
-        showToast({
-          type: 'error',
-          title: 'Échec de la connexion',
-          message: errorMessage,
-        });
       }
     } catch (error: any) {
       console.error('Erreur de connexion:', error);
@@ -133,11 +114,6 @@ const IndexPage: React.FC = () => {
       }
 
       setErrors({ general: errorMessage });
-      showToast({
-        type: 'error',
-        title: 'Erreur de connexion',
-        message: errorMessage,
-      });
     } finally {
       setLoading(false);
     }
@@ -285,317 +261,163 @@ const IndexPage: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 overflow-hidden">
-      {/* Fond : photo forêt + filet CSS (si le JPG 404, l’ambiance reste lisible) */}
-      <div
+    <div className="flex min-h-[100dvh] bg-white">
+      {/* Panneau d'identité (grand écran uniquement : l'image n'est pas chargée sur téléphone) */}
+      <aside
         aria-hidden
-        className="absolute inset-0 -z-10"
+        className="relative hidden w-[44%] max-w-2xl flex-col justify-between overflow-hidden bg-canopy-950 p-10 text-white lg:flex"
         style={{
-          backgroundColor: '#0c1f14',
-          backgroundImage: [
-            'linear-gradient(to bottom, rgba(0,0,0,.50), rgba(8,40,24,.35), rgba(0,0,0,.70))',
-            "url('/forest-bg.jpg')",
-            'radial-gradient(ellipse at 20% 0%, rgba(34,197,94,.18), transparent 55%)',
-            'radial-gradient(ellipse at 80% 100%, rgba(6,78,59,.45), transparent 50%)',
-            'linear-gradient(160deg, #0c1f14 0%, #14532d 45%, #052e16 100%)',
-          ].join(', '),
-          backgroundSize: 'cover, cover, cover, cover, cover',
+          backgroundImage:
+            "linear-gradient(180deg, rgba(10,42,32,.35) 0%, rgba(10,42,32,.85) 70%), url('/forest-bg.jpg')",
+          backgroundSize: 'cover',
           backgroundPosition: 'center',
-          backgroundRepeat: 'no-repeat',
         }}
-      />
-
-      <div className="max-w-md w-full space-y-6 relative z-10">
-        {/* Logo et titre */}
-        <div className="text-center">
-          <div className="mx-auto flex items-center justify-center mb-4 rounded-xl bg-white/90 px-4 py-2 shadow-lg backdrop-blur-sm">
-            <Image
-              src="/logo.png"
-              alt="Fonds National REDD"
-              width={200}
-              height={80}
-              className="object-contain"
-              priority
-            />
-          </div>
-          <h2 className="mt-4 text-3xl font-bold text-white drop-shadow-md">
-            Connexion
-          </h2>
-          <p className="mt-2 text-sm text-emerald-50/90 drop-shadow">
-            Accédez à votre espace Fonaredd
+      >
+        <span className="inline-flex w-fit rounded-lg bg-white px-3 py-2">
+          <Image src="/logo.png" alt="" width={150} height={60} className="object-contain" priority />
+        </span>
+        <div className="max-w-md">
+          <p className="text-3xl font-semibold leading-tight tracking-tight">
+            Fonds National REDD+
           </p>
-          <p className="mt-2 inline-flex items-center rounded-full bg-emerald-900/50 px-3 py-1 text-[11px] font-medium tracking-wide text-emerald-100 ring-1 ring-emerald-400/40 backdrop-blur-sm">
-            Forêt REDD · mise à jour août 2026
+          <p className="mt-3 text-base text-leaf-100/90">
+            Congés, présences et administration du personnel, au même endroit.
           </p>
         </div>
+      </aside>
 
-        {/* Message d'erreur général */}
-        {errors.general && (
-          <div className="bg-red-50/95 border border-red-200 rounded-lg p-4 mb-4 shadow-lg backdrop-blur-sm">
-            <div className="flex items-center">
-              <svg
-                className="h-5 w-5 text-red-400 mr-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <div>
-                <h3 className="text-sm font-medium text-red-800">
-                  Erreur de connexion
-                </h3>
-                <p className="text-sm text-red-700 mt-1">{errors.general}</p>
-              </div>
+      {/* Formulaire */}
+      <main className="flex flex-1 flex-col">
+        <div className="flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
+          <div className="w-full max-w-sm">
+            <div className="mb-8 lg:hidden">
+              <Image src="/logo.png" alt="Fonds National REDD" width={140} height={56} className="object-contain" priority />
             </div>
-          </div>
-        )}
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">
+              Connexion
+            </h1>
+            <p className="mt-1 text-sm text-stone-600">
+              Utilisez l’identifiant fourni par votre administrateur.
+            </p>
 
-        {/* Formulaire de connexion */}
-        <div className="bg-white/95 py-8 px-6 shadow-2xl rounded-2xl border border-white/40 backdrop-blur-md">
-          <form className="space-y-6" onSubmit={handleSubmit}>
-            {/* Champ nom d'utilisateur */}
-            <div>
-              <label
-                htmlFor="username"
-                className="block text-sm font-medium text-gray-700 mb-2"
+            {errors.general && (
+              <div
+                role="alert"
+                className="mt-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
               >
-                Nom d'utilisateur
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <svg
-                    className={`h-5 w-5 ${errors.username ? 'text-red-400' : 'text-gray-400'}`}
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                    />
-                  </svg>
-                </div>
+                {errors.general}
+              </div>
+            )}
+
+            <form className="mt-6 space-y-5" onSubmit={handleSubmit} noValidate>
+              <div>
+                <label htmlFor="username" className="mb-1.5 block text-sm font-medium text-ink">
+                  Nom d'utilisateur
+                </label>
                 <input
                   id="username"
                   name="username"
                   type="text"
                   autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoFocus
                   required
                   value={username}
+                  aria-invalid={!!errors.username}
+                  aria-describedby={errors.username ? 'username-error' : undefined}
                   onChange={(e) => {
                     setUsername(e.target.value);
-                    if (errors.username) clearErrors();
+                    if (errors.username || errors.general) clearErrors();
                   }}
-                  className={`block w-full pl-10 pr-3 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:border-transparent transition duration-200 ${
+                  className={`block w-full rounded-lg border bg-white px-3.5 py-3 text-base text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 sm:text-sm ${
                     errors.username
-                      ? 'border-red-300 focus:ring-red-500 bg-red-50'
-                      : 'border-gray-300 focus:ring-green-500'
+                      ? 'border-red-400 focus:ring-red-500/40'
+                      : 'border-stone-300 focus:border-canopy-700 focus:ring-leaf-500/30'
                   }`}
-                  placeholder="Entrez votre nom d'utilisateur"
                 />
+                {errors.username && (
+                  <p id="username-error" className="mt-1.5 text-sm text-red-700">
+                    {errors.username}
+                  </p>
+                )}
               </div>
-              {errors.username && (
-                <div className="mt-2 flex items-center text-sm text-red-600">
-                  <svg
-                    className="h-4 w-4 mr-1"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
-                  {errors.username}
-                </div>
-              )}
-            </div>
 
-            {/* Champ mot de passe */}
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700 mb-2"
-              >
-                Mot de passe
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <svg
-                    className={`h-5 w-5 ${errors.password ? 'text-red-400' : 'text-gray-400'}`}
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
+              <div>
+                <div className="mb-1.5 flex items-baseline justify-between">
+                  <label htmlFor="password" className="block text-sm font-medium text-ink">
+                    Mot de passe
+                  </label>
+                  <button
+                    type="button"
+                    onClick={openForgotModal}
+                    className="no-touch-size text-sm font-medium text-canopy-700 hover:text-canopy-900 hover:underline underline-offset-2"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                    />
-                  </svg>
+                    Mot de passe oublié ?
+                  </button>
                 </div>
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (errors.password) clearErrors();
-                  }}
-                  className={`block w-full pl-10 pr-12 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:border-transparent transition duration-200 ${
+                <div className="relative">
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    aria-invalid={!!errors.password}
+                    aria-describedby={errors.password ? 'password-error' : undefined}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errors.password || errors.general) clearErrors();
+                    }}
+                    className={`${`block w-full rounded-lg border bg-white px-3.5 py-3 text-base text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 sm:text-sm ${
                     errors.password
-                      ? 'border-red-300 focus:ring-red-500 bg-red-50'
-                      : 'border-gray-300 focus:ring-green-500'
-                  }`}
-                  placeholder="Entrez votre mot de passe"
-                />
-                <button
-                  type="button"
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? (
-                    <svg
-                      className="h-5 w-5 text-gray-400 hover:text-gray-600"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"
-                      />
-                    </svg>
-                  ) : (
-                    <svg
-                      className="h-5 w-5 text-gray-400 hover:text-gray-600"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                      />
-                    </svg>
-                  )}
-                </button>
-              </div>
-              {errors.password && (
-                <div className="mt-2 flex items-center text-sm text-red-600">
-                  <svg
-                    className="h-4 w-4 mr-1"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
+                      ? 'border-red-400 focus:ring-red-500/40'
+                      : 'border-stone-300 focus:border-canopy-700 focus:ring-leaf-500/30'
+                  }`} pr-24`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="no-touch-size absolute inset-y-1 right-1 rounded-md px-3 text-sm font-medium text-stone-600 hover:bg-stone-100 hover:text-ink"
+                    aria-pressed={showPassword}
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
-                  {errors.password}
+                    {showPassword ? 'Masquer' : 'Afficher'}
+                  </button>
                 </div>
-              )}
-              <div className="mt-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={openForgotModal}
-                  className="text-sm font-medium text-green-700 hover:text-green-900 underline-offset-2 hover:underline"
-                >
-                  Mot de passe oublié ?
-                </button>
+                {errors.password && (
+                  <p id="password-error" className="mt-1.5 text-sm text-red-700">
+                    {errors.password}
+                  </p>
+                )}
               </div>
-            </div>
 
-            {/* Bouton de connexion */}
-            <div>
               <button
                 type="submit"
                 disabled={loading}
-                className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed transition duration-200 shadow-lg hover:shadow-xl"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-canopy-900 px-4 py-3 text-base font-medium text-white hover:bg-canopy-800 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-70 sm:text-sm"
               >
-                {loading ? (
-                  <div className="flex items-center">
-                    <svg
-                      className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      ></circle>
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                    Connexion en cours...
-                  </div>
-                ) : (
-                  <div className="flex items-center">
-                    <svg
-                      className="h-5 w-5 mr-2"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"
-                      />
-                    </svg>
-                    Se connecter
-                  </div>
+                {loading && (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />
                 )}
+                {loading ? 'Connexion…' : 'Se connecter'}
               </button>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
+        <footer className="px-5 pb-6 text-center text-xs text-stone-500 sm:px-8">
+          Développé par KLIMS ets
+        </footer>
+      </main>
 
         {showForgotModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-canopy-950/50 sm:items-center sm:p-4">
             <div
               role="dialog"
               aria-modal="true"
               aria-labelledby="forgot-password-title"
-              className="bg-white rounded-2xl shadow-xl border border-green-200 max-w-md w-full p-6 space-y-4"
+              className="max-h-[92dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-6 shadow-xl sm:rounded-2xl"
             >
               <div className="flex items-start justify-between gap-4">
                 <h3
@@ -875,61 +697,6 @@ const IndexPage: React.FC = () => {
           </div>
         )}
 
-        {/* Signature */}
-        <div className="text-center">
-          <div className="rounded-lg bg-white/90 px-6 py-4 shadow-lg border border-white/50 backdrop-blur-sm">
-            <p className="text-sm text-gray-600">
-              <span className="font-medium text-green-700">Développé par</span>
-            </p>
-            <p className="text-lg font-bold text-green-800 mt-1">
-              KLIMS ets
-            </p>
-            <div className="mt-2 flex items-center justify-center space-x-2">
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-              <span className="text-xs text-gray-500">Système sécurisé</span>
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-            </div>
-          </div>
-        </div>
-
-        {/* Informations de sécurité */}
-        <div className="text-center">
-          <div className="flex items-center justify-center space-x-4 text-xs text-emerald-50/90 drop-shadow">
-            <div className="flex items-center">
-              <svg
-                className="h-4 w-4 text-emerald-300 mr-1"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                />
-              </svg>
-              Connexion sécurisée
-            </div>
-            <div className="flex items-center">
-              <svg
-                className="h-4 w-4 text-emerald-300 mr-1"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              Données protégées
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 };
