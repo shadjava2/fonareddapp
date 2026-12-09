@@ -48,7 +48,6 @@ const ACSUsersPage: React.FC = () => {
   const { showSuccess, showError } = useToast();
   const [users, setUsers] = useState<ACSUser[]>([]);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [linkingId, setLinkingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
@@ -182,36 +181,6 @@ const ACSUsersPage: React.FC = () => {
     }
   };
 
-  const handleImportFromDevice = async () => {
-    try {
-      setSyncing(true);
-      const response = await apiPost<{
-        success: boolean;
-        message: string;
-        imported?: number;
-        created?: number;
-        updated?: number;
-      }>('/api/hikvision/users-sync', {});
-      if (response.success) {
-        showSuccess(
-          response.imported
-            ? `${response.imported} personne(s) importée(s) depuis l'appareil`
-            : response.message
-        );
-        await fetchUsers(1, itemsPerPage, searchQuery);
-      } else {
-        showError(response.message || "Erreur lors de l'import");
-      }
-    } catch (error: any) {
-      showError(
-        error?.message ||
-          "Impossible d'importer depuis l'appareil. Vérifiez la configuration du lecteur."
-      );
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   const getDepartmentColor = (department?: string) => {
     if (!department) return 'bg-gray-100 text-gray-800';
     return 'bg-emerald-50 text-emerald-800';
@@ -235,8 +204,8 @@ const ACSUsersPage: React.FC = () => {
 
   return (
     <PersonnelLayout
-      title="Utilisateurs ACS"
-      description="Gestion des utilisateurs du système de contrôle d'accès"
+      title="Agents (ID iVMS)"
+      description="Identifiants iVMS et liaison aux comptes de l’application"
     >
       <div className="space-y-6">
         <div className="bg-white rounded-lg shadow p-6">
@@ -245,10 +214,10 @@ const ACSUsersPage: React.FC = () => {
               <UserGroupIcon className="h-8 w-8 text-green-600 mr-3" />
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">
-                  Utilisateurs ACS
+                  Agents (ID iVMS)
                 </h1>
                 <p className="text-sm text-gray-600">
-                  Liez chaque agent lecteur à un utilisateur système pour les
+                  Liez chaque identifiant iVMS à un utilisateur système pour les
                   rapports (nom, fonction, rôle, service). Le service vient des{' '}
                   <a
                     href="/admin/droits-services"
@@ -256,19 +225,11 @@ const ACSUsersPage: React.FC = () => {
                   >
                     Droits Services
                   </a>{' '}
-                  — sans changer le nom sur le lecteur.
+                  — sans changer le nom dans iVMS.
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                onClick={handleImportFromDevice}
-                disabled={syncing}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition duration-200 disabled:opacity-50"
-              >
-                <ArrowDownTrayIcon className="h-5 w-5" />
-                {syncing ? 'Import en cours…' : "Importer depuis l'appareil"}
-              </button>
               <button
                 onClick={() => void fetchUsers()}
                 className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition duration-200"
@@ -287,7 +248,7 @@ const ACSUsersPage: React.FC = () => {
           </div>
           <SearchBar
             onSearch={handleSearch}
-            placeholder="Rechercher par numéro d'employé ou nom lecteur..."
+            placeholder="Rechercher par identifiant iVMS ou nom..."
             loading={loading}
             className="w-full"
           />
@@ -307,16 +268,15 @@ const ACSUsersPage: React.FC = () => {
               Aucun utilisateur trouvé
             </h3>
             <p className="mt-2 text-sm text-gray-600 max-w-md mx-auto">
-              Importez d’abord les personnes depuis l’appareil (lecteur).
+              Les agents apparaissent automatiquement après l’import d’un rapport iVMS.
             </p>
-            <button
-              onClick={handleImportFromDevice}
-              disabled={syncing}
-              className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition duration-200 disabled:opacity-50"
+            <a
+              href="/personnel/hikvision-ingest"
+              className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 bg-canopy-900 text-white rounded-lg hover:bg-canopy-800 transition duration-200"
             >
               <ArrowDownTrayIcon className="h-5 w-5" />
-              {syncing ? 'Import en cours…' : "Importer depuis l'appareil"}
-            </button>
+              Importer un rapport iVMS
+            </a>
           </div>
         ) : (
           <div className="bg-white shadow rounded-lg overflow-hidden">
@@ -325,10 +285,10 @@ const ACSUsersPage: React.FC = () => {
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      ID lecteur
+                      ID iVMS
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Nom lecteur
+                      Nom iVMS
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider min-w-[220px]">
                       Utilisateur système

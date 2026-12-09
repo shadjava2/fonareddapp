@@ -444,32 +444,13 @@ const ReportsPage: React.FC = () => {
               Rapport performance mensuelle (indices, missions, PDF)
             </Link>
           </p>
-          <div className="mt-4 p-4 bg-blue-50 border border-blue-100 rounded-lg">
-            <p className="text-sm font-medium text-blue-900 mb-1">
-              Comment importer les pointages pour les rapports ?
-            </p>
-            <ol className="text-sm text-blue-800 list-decimal list-inside space-y-1">
-              <li>
-                <strong>Tableau de bord</strong> : <Link href="/personnel" className="underline hover:no-underline">Personnel</Link> → bouton <strong>« Tout importer »</strong> (personnes + tous les événements du lecteur).
-              </li>
-              <li>
-                <strong>Monitoring</strong> : <Link href="/personnel/monitoring" className="underline hover:no-underline">Monitoring</Link> → <strong>« Synchroniser les événements »</strong> (import incrémental des nouveaux pointages).
-              </li>
-            </ol>
-            <p className="text-xs text-blue-700 mt-2">
-              Les rapports ci-dessous utilisent les événements déjà importés en base. Par défaut, la période couvre les{' '}
-              <strong>90 derniers jours</strong> (modifiable). Certains lecteurs (ex. DS-K1T) n’exposent pas l’API AcsEvent : dans ce cas les pointages ne peuvent pas être importés ici.
-            </p>
-            <p className="text-xs text-blue-800 mt-2 border-t border-blue-200 pt-2">
-              <strong>Configuration T&A Hikvision :</strong> les rapports reconnaissent les statuts personnalisés du terminal (ex.{' '}
-              <strong>Entrée Service</strong> / <strong>Sortie Service</strong>,{' '}
-              <strong>Sortie Mission</strong> / <strong>Retour Mission</strong>,{' '}
-              <strong>Début Heure Sup.</strong> / <strong>Fin Heure Sup.</strong>) en plus des champs techniques <code className="bg-blue-100 px-1 rounded">direction</code> in/out. Le tableau mensuel individuel retient la <strong>première entrée service</strong> et la <strong>dernière sortie service</strong> de chaque jour.
-            </p>
-            <p className="text-xs text-blue-700 mt-2">
-              <strong>Données en base :</strong> chaque import enregistre dans{' '}
-              <code className="bg-blue-100 px-1 rounded">acs_events</code> l’adresse IP du lecteur (<code className="bg-blue-100 px-1 rounded">device_ip</code>), le numéro de porte (<code className="bg-blue-100 px-1 rounded">door_no</code>), le sens (<code className="bg-blue-100 px-1 rounded">direction</code>, issu de <code className="bg-blue-100 px-1 rounded">entryDirection</code> ou <code className="bg-blue-100 px-1 rounded">doorAction</code>) et le type d’événement (<code className="bg-blue-100 px-1 rounded">event_type</code>). La colonne « Point de contrôle » combine IP + porte.
-            </p>
+          <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
+            Les rapports utilisent les pointages importés depuis les rapports CSV
+            iVMS-4200 et les saisies manuelles. Pour les mettre à jour,{' '}
+            <Link href="/personnel/hikvision-ingest" className="font-medium underline hover:no-underline">
+              importez le dernier rapport iVMS
+            </Link>
+            . Par défaut, la période couvre les <strong>90 derniers jours</strong>.
           </div>
         </div>
 
@@ -555,7 +536,7 @@ const ReportsPage: React.FC = () => {
               />
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4 border-t border-gray-100 pt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4 border-t border-gray-100 pt-4">
             <div>
               <label
                 htmlFor="sort-by"
@@ -575,7 +556,6 @@ const ReportsPage: React.FC = () => {
                 <option value="employee_no">ID personne</option>
                 <option value="event_type">Type événement</option>
                 <option value="direction">Sens (champ lecteur)</option>
-                <option value="device_ip">Adresse IP lecteur</option>
                 <option value="door_no">Numéro de porte</option>
               </select>
             </div>
@@ -619,25 +599,6 @@ const ReportsPage: React.FC = () => {
                 <option value="in">Entrée (Check-in)</option>
                 <option value="out">Sortie (Check-out)</option>
               </select>
-            </div>
-            <div>
-              <label
-                htmlFor="device-ip-filter"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Lecteur (IP contient)
-              </label>
-              <input
-                id="device-ip-filter"
-                type="text"
-                value={deviceIpFilter}
-                onChange={(e) => setDeviceIpFilter(e.target.value)}
-                placeholder="ex: 192.168."
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-blue-500"
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Appliqué avec <strong>Rechercher</strong> et les exports PDF.
-              </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2 items-center">
@@ -693,21 +654,15 @@ const ReportsPage: React.FC = () => {
           <div className="p-12 bg-white rounded-lg shadow text-center">
             <p className="text-gray-500">Aucun pointage trouvé</p>
             <p className="text-sm text-gray-400 mt-2">
-              Ajustez les filtres (dates, département, nom) ou importez les pointages depuis le lecteur.
+              Ajustez les filtres (dates, département, nom) ou importez un rapport iVMS.
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-3">
               <Link
-                href="/personnel"
+                href="/personnel/hikvision-ingest"
                 className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
               >
                 <ArrowDownTrayIcon className="h-4 w-4 mr-2" />
-                Tout importer (Tableau de bord)
-              </Link>
-              <Link
-                href="/personnel/monitoring"
-                className="inline-flex items-center px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm"
-              >
-                Synchroniser les événements (Monitoring)
+                Importer un rapport iVMS
               </Link>
             </div>
           </div>

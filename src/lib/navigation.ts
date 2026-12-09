@@ -21,7 +21,6 @@ import {
   ChartBarIcon,
   ClipboardDocumentCheckIcon,
   ClockIcon,
-  CpuChipIcon,
   CloudArrowUpIcon,
   Cog6ToothIcon,
   DocumentPlusIcon,
@@ -33,13 +32,11 @@ import {
   PresentationChartLineIcon,
   ScaleIcon,
   ShieldCheckIcon,
-  SignalIcon,
   Squares2X2Icon,
   TableCellsIcon,
   TagIcon,
   UserGroupIcon,
   UsersIcon,
-  WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline';
 import type React from 'react';
 
@@ -209,7 +206,7 @@ export const MODULE_DEFS: ModuleDef[] = [
     key: 'personnel',
     label: 'Personnel',
     shortLabel: 'Personnel',
-    description: 'Pointages du lecteur, rapports et import iVMS',
+    description: 'Import des pointages iVMS, présences et rapports',
     href: '/personnel',
     icon: FingerPrintIcon,
     anyOf: PERSONNEL_ACCESS,
@@ -222,6 +219,12 @@ export const MODULE_DEFS: ModuleDef[] = [
             icon: HomeIcon,
             exact: true,
           },
+          {
+            label: 'Importer un rapport iVMS',
+            href: '/personnel/hikvision-ingest',
+            icon: CloudArrowUpIcon,
+            keywords: 'csv import ivms-4200 rapport enregistrements',
+          },
         ],
       },
       {
@@ -232,19 +235,13 @@ export const MODULE_DEFS: ModuleDef[] = [
             href: '/personnel/events',
             icon: ClockIcon,
             exact: true,
-            keywords: 'arrivées départs événements',
+            keywords: 'arrivées départs événements saisie manuelle',
           },
           {
             label: 'Suivi des présences',
             href: '/personnel/presence-monitoring',
             icon: ExclamationTriangleIcon,
             keywords: 'retards absences monitoring',
-          },
-          {
-            label: 'Lecteur en direct',
-            href: '/personnel/monitoring',
-            icon: SignalIcon,
-            keywords: 'monitoring hikvision temps réel',
           },
         ],
       },
@@ -266,47 +263,19 @@ export const MODULE_DEFS: ModuleDef[] = [
         ],
       },
       {
-        label: 'Données du lecteur',
+        label: 'Agents',
         items: [
           {
-            label: 'Importer depuis iVMS',
-            href: '/personnel/hikvision-ingest',
-            icon: CloudArrowUpIcon,
-            keywords: 'csv import ivms-4200 clé usb',
-          },
-          {
-            label: 'Agents du lecteur',
+            label: 'Agents (ID iVMS)',
             href: '/personnel/users',
             icon: UserGroupIcon,
-            keywords: 'personnes enrôlées badge',
+            keywords: 'personnes identifiant liaison compte',
           },
           {
             label: 'Doublons à fusionner',
             href: '/personnel/acs-duplicates',
             icon: ArrowsRightLeftIcon,
             keywords: 'fusion double id',
-          },
-        ],
-      },
-      {
-        label: 'Paramètres',
-        items: [
-          {
-            label: 'Configuration',
-            href: '/personnel/config',
-            icon: Cog6ToothIcon,
-            keywords: 'horaires ip lecteur',
-          },
-          {
-            label: 'État du lecteur',
-            href: '/personnel/appareil',
-            icon: CpuChipIcon,
-            keywords: 'capacité appareil hikvision',
-          },
-          {
-            label: 'Diagnostic',
-            href: '/personnel/debug',
-            icon: WrenchScrewdriverIcon,
           },
         ],
       },
